@@ -142,4 +142,4 @@ Test switches (tests never disturb the user: the window is invisible and never t
 
 ## License
 
-[MIT](LICENSE) © Desarrh
+[GPL-3.0-or-later](LICENSE) © Desarrh

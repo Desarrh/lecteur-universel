@@ -3,7 +3,7 @@ name = "lecteur-universel"
 version = "0.4.3"
 edition = "2024"
 description = "Lightweight universal file viewer and converter for Windows"
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/Desarrh/lecteur-universel"
 
 [features]
