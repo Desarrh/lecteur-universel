@@ -1,12 +1,14 @@
 # Lecteur universel
 
+**[⬇ Télécharger lecteur-universel.exe / Download](https://github.com/Desarrh/lecteur-universel/releases/latest/download/lecteur-universel.exe)** (Windows 10/11, x64)
+
 **A lightweight universal file viewer, editor and converter for Windows, written in Rust.**
 Open almost any file — documents, images, audio, video, code — and convert it to another format in one click.
 Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg bundled: decoding and encoding are delegated to what Windows already ships (Media Foundation, Windows.Data.Pdf, WIC).
 
-> **English and French interface.** The app follows your Windows display language (French on a French system, English everywhere else). To switch, use the **⋯** menu or `Ctrl+K` › *Language*; no restart needed.
+> **English and French interface.** The app follows your Windows regional format (French if it is set to a French locale such as fr-FR, even when Windows itself is displayed in English). To switch, use the **⋯** menu or `Ctrl+K` › *Language*; no restart needed.
 >
-> *En français : l'interface suit la langue de Windows ; elle se change dans le menu ⋯.*
+> *En français : l'interface suit le format régional de Windows ; elle se change dans le menu ⋯.*
 
 ![Video trimming with the thumbnail timeline](docs/screenshots/video-trim.png)
 
