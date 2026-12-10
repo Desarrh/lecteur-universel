@@ -1,4 +1,10 @@
+use socle::tr;
 use std::path::Path;
+
+/// Virgule décimale en français, point ailleurs.
+pub fn dec(s: String) -> String {
+    if socle::i18n::current() == "fr" { s.replace('.', ",") } else { s }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -104,23 +110,23 @@ pub fn label(k: Kind) -> &'static str {
         Kind::Image => "Image",
         Kind::Pdf => "PDF",
         Kind::Docx => "Word",
-        Kind::Text => "Texte",
+        Kind::Text => tr!("Texte"),
         Kind::Audio => "Audio",
-        Kind::Video => "Vidéo",
-        Kind::Unknown => "Fichier",
+        Kind::Video => tr!("Vidéo"),
+        Kind::Unknown => tr!("Fichier"),
     }
 }
 
 pub fn human_size(b: u64) -> String {
     let f = b as f64;
     if f < 1024.0 {
-        format!("{b} o")
+        tr!("{v} o", v = b)
     } else if f < 1024.0 * 1024.0 {
-        format!("{:.0} Ko", f / 1024.0)
+        tr!("{v} Ko", v = format!("{:.0}", f / 1024.0))
     } else if f < 1024.0 * 1024.0 * 1024.0 {
-        format!("{:.1} Mo", f / 1048576.0).replace('.', ",")
+        tr!("{v} Mo", v = dec(format!("{:.1}", f / 1048576.0)))
     } else {
-        format!("{:.2} Go", f / 1073741824.0).replace('.', ",")
+        tr!("{v} Go", v = dec(format!("{:.2}", f / 1073741824.0)))
     }
 }
 
@@ -129,9 +135,9 @@ pub fn hms(t: f64) -> String {
     let tenths = (t.max(0.0) * 10.0).round() as u64;
     let (m, s) = (tenths / 600, (tenths % 600) as f64 / 10.0);
     if m >= 60 {
-        format!("{}:{:02}:{:04.1}", m / 60, m % 60, s).replace('.', ",")
+        dec(format!("{}:{:02}:{:04.1}", m / 60, m % 60, s))
     } else {
-        format!("{:02}:{:04.1}", m, s).replace('.', ",")
+        dec(format!("{:02}:{:04.1}", m, s))
     }
 }
 

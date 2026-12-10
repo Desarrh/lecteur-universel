@@ -4,7 +4,9 @@
 Open almost any file — documents, images, audio, video, code — and convert it to another format in one click.
 Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg bundled: decoding and encoding are delegated to what Windows already ships (Media Foundation, Windows.Data.Pdf, WIC).
 
-> The user interface is in **French** (the author's language). This README is in English.
+> **English and French interface.** The app follows your Windows display language (French on a French system, English everywhere else). To switch, use the **⋯** menu or `Ctrl+K` › *Language*; no restart needed.
+>
+> *En français : l'interface suit la langue de Windows ; elle se change dans le menu ⋯.*
 
 ![Video trimming with the thumbnail timeline](docs/screenshots/video-trim.png)
 
@@ -17,9 +19,9 @@ Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg
 
 1. Go to [Releases](https://github.com/Desarrh/lecteur-universel/releases/latest) and download `Lecteur-vX.Y.Z-windows-x64.zip`.
 2. Unzip anywhere and run `lecteur-universel.exe`. Nothing to install.
-3. Optional: menu **⋯ › « Ajouter à "Ouvrir avec" de Windows »** registers the app in Explorer's *Open with* menu (per-user, no admin rights).
+3. Optional: menu **⋯ › Add to Windows "Open with"** registers the app in Explorer's *Open with* menu (per-user, no admin rights).
 
-**Automatic updates:** at start-up (at most once a day) the app asks GitHub for the latest release using Windows' built-in `curl.exe`. When a newer version exists, a banner offers *Installer et relancer*: the zip is downloaded to `%TEMP%` (only from github.com over HTTPS, and only if its SHA-256 matches the release), the running exe is renamed to `.old`, the new one takes its place and the app restarts. You can disable the daily check or check manually from the **⋯** menu.
+**Automatic updates:** at start-up (at most once a day) the app asks GitHub for the latest release using Windows' built-in `curl.exe`. When a newer version exists, a banner offers *Install and restart*: the zip is downloaded to `%TEMP%` (only from github.com over HTTPS, and only if its SHA-256 matches the release), the running exe is renamed to `.old`, the new one takes its place and the app restarts. You can disable the daily check or check manually from the **⋯** menu.
 
 Requirements: Windows 10 or 11, x64.
 
@@ -138,7 +140,6 @@ Test switches (tests never disturb the user: the window is invisible and never t
 - HEIC needs the *HEIF Image Extensions* and *HEVC Video Extensions*, AVIF the *AV1 Video Extension*, camera RAW the *Raw Image Extension* (all from the Microsoft Store); HEVC / AV1 video likewise.
 - PDF text search works on PDFs that contain text (not on scanned images); results jump to the page rather than highlighting the word.
 - Subtitles: external .srt / .vtt only (subtitle tracks embedded in MKV/MP4 are not shown).
-- UI in French only.
 
 ## License
 

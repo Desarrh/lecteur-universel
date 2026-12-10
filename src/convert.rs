@@ -5,6 +5,7 @@
 //! et ajouter un format = ajouter un décodeur ou un encodeur.
 
 use crate::kind::{Kind, free_path};
+use socle::tr;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -77,28 +78,28 @@ impl Target {
     }
     pub fn hint(self, k: Kind) -> &'static str {
         match (self, k) {
-            (Target::Gif, Kind::Video) => "animation",
-            (Target::Png, Kind::Video) => "image actuelle",
-            (Target::Mp3, Kind::Video) => "extraire le son",
-            (Target::Txt, Kind::Pdf) => "texte des pages",
-            (Target::Html, Kind::Pdf) => "texte, page web",
-            (_, Kind::Pdf) => "une image par page",
-            (Target::Png, _) => "sans perte",
-            (Target::Jpg, _) => "léger, photos",
-            (Target::Webp, _) => "web, très léger",
-            (Target::Mp4, _) => "plus léger (H.264)",
-            (Target::Pdf, Kind::Docx) => "mise en page intégrée",
-            (Target::Pdf, Kind::Image) => "page A4, à envoyer",
-            (Target::Pdf, _) => "document imprimable",
-            (Target::Bmp, _) => "brut",
-            (Target::Tiff, _) => "impression",
-            (Target::Ico, _) => "icône 256 px",
-            (Target::Gif, _) => "image fixe",
-            (Target::Wav, _) => "sans perte",
-            (Target::Mp3, _) => "compressé",
-            (Target::Txt, _) => "texte brut",
-            (Target::Md, _) => "titres, listes",
-            (Target::Html, _) => "page web",
+            (Target::Gif, Kind::Video) => tr!("animation"),
+            (Target::Png, Kind::Video) => tr!("image actuelle"),
+            (Target::Mp3, Kind::Video) => tr!("extraire le son"),
+            (Target::Txt, Kind::Pdf) => tr!("texte des pages"),
+            (Target::Html, Kind::Pdf) => tr!("texte, page web"),
+            (_, Kind::Pdf) => tr!("une image par page"),
+            (Target::Png, _) => tr!("sans perte"),
+            (Target::Jpg, _) => tr!("léger, photos"),
+            (Target::Webp, _) => tr!("web, très léger"),
+            (Target::Mp4, _) => tr!("plus léger (H.264)"),
+            (Target::Pdf, Kind::Docx) => tr!("mise en page intégrée"),
+            (Target::Pdf, Kind::Image) => tr!("page A4, à envoyer"),
+            (Target::Pdf, _) => tr!("document imprimable"),
+            (Target::Bmp, _) => tr!("brut"),
+            (Target::Tiff, _) => tr!("impression"),
+            (Target::Ico, _) => tr!("icône 256 px"),
+            (Target::Gif, _) => tr!("image fixe"),
+            (Target::Wav, _) => tr!("sans perte"),
+            (Target::Mp3, _) => tr!("compressé"),
+            (Target::Txt, _) => tr!("texte brut"),
+            (Target::Md, _) => tr!("titres, listes"),
+            (Target::Html, _) => tr!("page web"),
         }
     }
     fn hub(self, k: Kind) -> Hub {
@@ -217,7 +218,7 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
             let img = if src.kind == Kind::Video {
                 let mut f = crate::media::video_frames(&path, src.at, src.at + 0.5, 1.0, 0, &|_| {}).map_err(|e| e.message().to_string())?;
                 if f.is_empty() {
-                    return Err("aucune image à cet instant".into());
+                    return Err(tr!("aucune image à cet instant").into());
                 }
                 f.remove(0)
             } else {
@@ -247,12 +248,12 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
                         return Ok(vec![p]);
                     }
                     Ok(false) => {}
-                    Err(e) => return Err(format!("encodeur MP3 de Windows : {}", e.message())),
+                    Err(e) => return Err(tr!("encodeur MP3 de Windows : {e}", e = e.message())),
                 }
             }
             let pcm = crate::media::decode_pcm(&path, src.range, &|f| progress(f * 0.5)).map_err(|e| e.message().to_string())?;
             if pcm.samples.is_empty() {
-                return Err("aucune piste audio".into());
+                return Err(tr!("aucune piste audio").into());
             }
             let p = out(t.ext());
             let ps = p.to_string_lossy().to_string();
@@ -260,7 +261,7 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
                 crate::media::write_wav(&pcm, &ps)?;
             } else {
                 crate::media::write_mp3(&pcm, &ps, o.mp3_kbps, &|f| progress(0.5 + f * 0.5))
-                    .map_err(|e| format!("encodeur MP3 de Windows : {}", e.message()))?;
+                    .map_err(|e| tr!("encodeur MP3 de Windows : {e}", e = e.message()))?;
             }
             Ok(vec![p])
         }
@@ -268,7 +269,7 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
             let (t0, t1) = src.range.unwrap_or((src.at, (src.at + 5.0).min(src.duration.max(src.at + 0.1))));
             let frames = crate::media::video_frames(&path, t0, t1, o.gif_fps, o.gif_width, &|f| progress(f * 0.6)).map_err(|e| e.message().to_string())?;
             if frames.is_empty() {
-                return Err("aucune image dans la plage".into());
+                return Err(tr!("aucune image dans la plage").into());
             }
             let p = out("gif");
             write_gif(&p, frames, o.gif_fps, &|f| progress(0.6 + 0.4 * f))?;
@@ -276,8 +277,8 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
         }
         Hub::Stream => {
             let (t0, t1) = src.range.unwrap_or((0.0, src.duration.max(1e6)));
-            let suffix = if src.range.is_some() { " (extrait)" } else { " (compressé)" };
-            let p = free_path(&dir, &format!("{stem}{suffix}"), "mp4");
+            let suffix = if src.range.is_some() { tr!("extrait") } else { tr!("compressé") };
+            let p = free_path(&dir, &format!("{stem} ({suffix})"), "mp4");
             crate::montage::transcode(&path, &p.to_string_lossy(), t0, t1, o.mp4_height, o.mp4_kbps, progress).map_err(|e| e.message().to_string())?;
             Ok(vec![p])
         }
@@ -308,7 +309,7 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
                 None if src.kind == Kind::Pdf => {
                     let pages = crate::pdf::page_texts(&path)?;
                     if pages.iter().all(|p| p.trim().is_empty()) {
-                        return Err("aucun texte dans ce PDF (document scanné ?)".into());
+                        return Err(tr!("aucun texte dans ce PDF (document scanné ?)").into());
                     }
                     pages.iter().enumerate().map(|(i, t)| format!("--- Page {} ---\n{t}\n", i + 1)).collect::<Vec<_>>().join("\n")
                 }
@@ -321,9 +322,10 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
             }
             let s = if t == Target::Html {
                 format!(
-                    "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>{0}</title><body><pre style=\"font:14px Consolas,monospace;white-space:pre-wrap\">{1}</pre></body></html>\n",
+                    "<!doctype html><html lang=\"{2}\"><meta charset=\"utf-8\"><title>{0}</title><body><pre style=\"font:14px Consolas,monospace;white-space:pre-wrap\">{1}</pre></body></html>\n",
                     crate::docx::esc(&stem),
-                    crate::docx::esc(&text)
+                    crate::docx::esc(&text),
+                    socle::i18n::current()
                 )
             } else {
                 text
@@ -339,7 +341,7 @@ pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<
 /// (les autres sont transparents et laissent voir l'image précédente), comme les
 /// encodeurs « optimisés » (gifsicle, ezgif). Divise souvent la taille par 3 à 10.
 pub fn write_gif(p: &Path, frames: Vec<image::RgbaImage>, fps: f64, progress: &dyn Fn(f32)) -> Result<(), String> {
-    let Some(first) = frames.first() else { return Err("aucune image".into()) };
+    let Some(first) = frames.first() else { return Err(tr!("aucune image").into()) };
     let (w, h) = (first.width() as u16, first.height() as u16);
     let f = std::fs::File::create(p).map_err(|e| e.to_string())?;
     let mut enc = gif::Encoder::new(std::io::BufWriter::new(f), w, h, &[]).map_err(|e| e.to_string())?;
@@ -383,7 +385,7 @@ pub fn save_raster(img: &image::RgbaImage, p: &Path, t: Target, o: &Opts) -> Res
     use image::ImageFormat as F;
     let e = |e: image::ImageError| e.to_string();
     if t == Target::Webp && img.width().max(img.height()) > 16_383 {
-        return Err("WebP : 16 383 px de côté au plus (réduisez l'image d'abord)".into());
+        return Err(tr!("WebP : 16 383 px de côté au plus (réduisez l'image d'abord)").into());
     }
     match t {
         Target::Jpg => {
@@ -407,6 +409,6 @@ pub fn save_raster(img: &image::RgbaImage, p: &Path, t: Target, o: &Opts) -> Res
         Target::Webp => img.save_with_format(p, F::WebP).map_err(e),
         Target::Tiff => img.save_with_format(p, F::Tiff).map_err(e),
         Target::Gif => img.save_with_format(p, F::Gif).map_err(e),
-        _ => Err("format non image".into()),
+        _ => Err(tr!("format non image").into()),
     }
 }

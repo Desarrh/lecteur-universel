@@ -4,6 +4,7 @@
 
 use super::*;
 use socle::icons::Icon;
+use socle::tr;
 use socle::ui::Command;
 
 impl App {
@@ -11,54 +12,54 @@ impl App {
         let mut v = Vec::new();
         let has = !self.tabs.is_empty();
         let kind = self.tabs.get(self.active).map(|t| t.kind);
-        let f = "Fichier";
-        v.push(Command::new("open", "Ouvrir un fichier…").group(f).keys("Ctrl+O").icon(Icon::Open));
-        v.push(Command::new("close", "Fermer l'onglet").group(f).keys("Ctrl+W").icon(Icon::Close).enabled(has));
-        v.push(Command::new("next", "Fichier suivant du dossier").group(f).keys("PgSuiv").icon(Icon::Next).enabled(has));
-        v.push(Command::new("prev", "Fichier précédent du dossier").group(f).keys("PgPréc").icon(Icon::Back).enabled(has));
-        v.push(Command::new("openwith", "Ajouter à « Ouvrir avec » de Windows").group(f));
-        v.push(Command::new("update", "Vérifier les mises à jour").group(f).icon(Icon::Refresh));
-        let g = "Vue";
-        v.push(Command::new("theme", if self.s.dark { "Thème clair" } else { "Thème sombre" }).group(g).icon(if self.s.dark { Icon::Sun } else { Icon::Moon }));
-        v.push(Command::new("clean", "Vue épurée / normale").group(g).keys("Tab").icon(Icon::Clean).enabled(has));
-        v.push(Command::new("full", "Plein écran").group(g).keys("F").icon(Icon::Fullscreen).enabled(has));
-        v.push(Command::new("rail", "Panneau Modifier / Convertir / Infos").group(g).icon(Icon::Panel).enabled(has));
-        v.push(Command::new("help", "Tous les raccourcis").group(g).keys("F1").icon(Icon::Keyboard));
+        let f = tr!("Fichier");
+        v.push(Command::new("open", tr!("Ouvrir un fichier…")).group(f).keys("Ctrl+O").icon(Icon::Open));
+        v.push(Command::new("close", tr!("Fermer l'onglet")).group(f).keys("Ctrl+W").icon(Icon::Close).enabled(has));
+        v.push(Command::new("next", tr!("Fichier suivant du dossier")).group(f).keys("PgSuiv").icon(Icon::Next).enabled(has));
+        v.push(Command::new("prev", tr!("Fichier précédent du dossier")).group(f).keys("PgPréc").icon(Icon::Back).enabled(has));
+        v.push(Command::new("openwith", tr!("Ajouter à « Ouvrir avec » de Windows")).group(f));
+        v.push(Command::new("update", tr!("Vérifier les mises à jour")).group(f).icon(Icon::Refresh));
+        let g = tr!("Vue");
+        v.push(Command::new("theme", if self.s.dark { tr!("Thème clair") } else { tr!("Thème sombre") }).group(g).icon(if self.s.dark { Icon::Sun } else { Icon::Moon }));
+        v.push(Command::new("clean", tr!("Vue épurée / normale")).group(g).keys("Tab").icon(Icon::Clean).enabled(has));
+        v.push(Command::new("full", tr!("Plein écran")).group(g).keys("F").icon(Icon::Fullscreen).enabled(has));
+        v.push(Command::new("rail", tr!("Panneau Modifier / Convertir / Infos")).group(g).icon(Icon::Panel).enabled(has));
+        v.push(Command::new("help", tr!("Tous les raccourcis")).group(g).keys("F1").icon(Icon::Keyboard));
         match kind {
             Some(Kind::Image) => {
-                let g = "Image";
-                v.push(Command::new("img:Pivoter à gauche", "Pivoter à gauche").group(g).keys("Maj+R").icon(Icon::RotL));
-                v.push(Command::new("img:Pivoter à droite", "Pivoter à droite").group(g).keys("R").icon(Icon::RotR));
-                v.push(Command::new("img:Miroir horizontal", "Miroir horizontal").group(g).icon(Icon::FlipH));
-                v.push(Command::new("img:Miroir vertical", "Miroir vertical").group(g).icon(Icon::FlipV));
-                v.push(Command::new("crop", "Rogner").group(g).icon(Icon::Crop));
-                v.push(Command::new("img:Réduire 50 %", "Réduire à 50 %").group(g));
-                v.push(Command::new("img:Limiter à 1920 px", "Limiter à 1920 px").group(g));
-                v.push(Command::new("undo", "Annuler la modification").group(g).keys("Ctrl+Z").icon(Icon::Undo));
-                v.push(Command::new("savecopy", "Enregistrer une copie").group(g).keys("Ctrl+S").icon(Icon::Save));
-                v.push(Command::new("replace", "Remplacer l'original").group(g).keys("Ctrl+Maj+S"));
+                let g = tr!("Image");
+                v.push(Command::new("img:Pivoter à gauche", tr!("Pivoter à gauche")).group(g).keys("Maj+R").icon(Icon::RotL));
+                v.push(Command::new("img:Pivoter à droite", tr!("Pivoter à droite")).group(g).keys("R").icon(Icon::RotR));
+                v.push(Command::new("img:Miroir horizontal", tr!("Miroir horizontal")).group(g).icon(Icon::FlipH));
+                v.push(Command::new("img:Miroir vertical", tr!("Miroir vertical")).group(g).icon(Icon::FlipV));
+                v.push(Command::new("crop", tr!("Rogner")).group(g).icon(Icon::Crop));
+                v.push(Command::new("img:Réduire 50 %", tr!("Réduire à 50 %")).group(g));
+                v.push(Command::new("img:Limiter à 1920 px", tr!("Limiter à 1920 px")).group(g));
+                v.push(Command::new("undo", tr!("Annuler la modification")).group(g).keys("Ctrl+Z").icon(Icon::Undo));
+                v.push(Command::new("savecopy", tr!("Enregistrer une copie")).group(g).keys("Ctrl+S").icon(Icon::Save));
+                v.push(Command::new("replace", tr!("Remplacer l'original")).group(g).keys("Ctrl+Maj+S"));
             }
             Some(Kind::Text) => {
-                v.push(Command::new("save", "Enregistrer").group("Texte").keys("Ctrl+S").icon(Icon::Save));
-                v.push(Command::new("savecopy", "Enregistrer une copie").group("Texte").keys("Ctrl+Maj+S"));
+                v.push(Command::new("save", tr!("Enregistrer")).group(tr!("Texte")).keys("Ctrl+S").icon(Icon::Save));
+                v.push(Command::new("savecopy", tr!("Enregistrer une copie")).group(tr!("Texte")).keys("Ctrl+Maj+S"));
             }
             Some(Kind::Audio) | Some(Kind::Video) => {
-                let g = "Lecture";
-                v.push(Command::new("play", "Lecture / pause").group(g).keys("Espace").icon(Icon::Play));
-                v.push(Command::new("back10", "Reculer de 10 s").group(g).keys("J").icon(Icon::Back10));
-                v.push(Command::new("fwd10", "Avancer de 10 s").group(g).keys("L").icon(Icon::Fwd10));
-                v.push(Command::new("in", "Début de la coupe ici").group("Montage").keys("I").icon(Icon::MarkIn));
-                v.push(Command::new("out", "Fin de la coupe ici").group("Montage").keys("O").icon(Icon::MarkOut));
-                v.push(Command::new("keepall", "Tout garder (annuler la sélection)").group("Montage").keys("X"));
-                v.push(Command::new("cut_fast", "Couper la sélection (rapide)").group("Montage").icon(Icon::Scissors));
-                v.push(Command::new("cut_exact", "Couper la sélection (précis)").group("Montage").icon(Icon::Scissors));
+                let g = tr!("Lecture");
+                v.push(Command::new("play", tr!("Lecture / pause")).group(g).keys("Espace").icon(Icon::Play));
+                v.push(Command::new("back10", tr!("Reculer de 10 s")).group(g).keys("J").icon(Icon::Back10));
+                v.push(Command::new("fwd10", tr!("Avancer de 10 s")).group(g).keys("L").icon(Icon::Fwd10));
+                v.push(Command::new("in", tr!("Début de la coupe ici")).group(tr!("Montage")).keys("I").icon(Icon::MarkIn));
+                v.push(Command::new("out", tr!("Fin de la coupe ici")).group(tr!("Montage")).keys("O").icon(Icon::MarkOut));
+                v.push(Command::new("keepall", tr!("Tout garder (annuler la sélection)")).group(tr!("Montage")).keys("X"));
+                v.push(Command::new("cut_fast", tr!("Couper la sélection (rapide)")).group(tr!("Montage")).icon(Icon::Scissors));
+                v.push(Command::new("cut_exact", tr!("Couper la sélection (précis)")).group(tr!("Montage")).icon(Icon::Scissors));
                 if kind == Some(Kind::Video) {
-                    v.push(Command::new("capture", "Capturer l'image en PNG").group(g).keys("C").icon(Icon::Camera));
-                    v.push(Command::new("subs", "Sous-titres oui / non").group(g).keys("V").icon(Icon::Subs));
-                    v.push(Command::new("sfind", "Chercher une phrase dans les sous-titres").group(g).keys("Ctrl+F").icon(Icon::Search));
-                    v.push(Command::new("mom_next", "Point fort suivant").group("Points forts").keys("N").icon(Icon::Bolt));
-                    v.push(Command::new("mom_prev", "Point fort précédent").group("Points forts").keys("Maj+N").icon(Icon::Bolt));
-                    v.push(Command::new("mom_export", "Exporter ce moment (±10 s)").group("Points forts").keys("E").icon(Icon::Scissors));
+                    v.push(Command::new("capture", tr!("Capturer l'image en PNG")).group(g).keys("C").icon(Icon::Camera));
+                    v.push(Command::new("subs", tr!("Sous-titres oui / non")).group(g).keys("V").icon(Icon::Subs));
+                    v.push(Command::new("sfind", tr!("Chercher une phrase dans les sous-titres")).group(g).keys("Ctrl+F").icon(Icon::Search));
+                    v.push(Command::new("mom_next", tr!("Point fort suivant")).group(tr!("Points forts")).keys("N").icon(Icon::Bolt));
+                    v.push(Command::new("mom_prev", tr!("Point fort précédent")).group(tr!("Points forts")).keys("Maj+N").icon(Icon::Bolt));
+                    v.push(Command::new("mom_export", tr!("Exporter ce moment (±10 s)")).group(tr!("Points forts")).keys("E").icon(Icon::Scissors));
                 }
             }
             _ => {}
@@ -66,13 +67,18 @@ impl App {
         // Conversions possibles pour l'onglet actif
         if let Some(t) = self.tabs.get(self.active) {
             for (i, tg) in convert::targets(t.kind, &kind::ext(&t.path)).iter().enumerate() {
-                v.push(Command::new(format!("conv:{i}"), format!("Convertir en {}", tg.label())).group("Convertir").icon(Icon::Convert));
+                v.push(Command::new(format!("conv:{i}"), tr!("Convertir en {f}", f = tg.label())).group(tr!("Convertir")).icon(Icon::Convert));
             }
         }
+        v.extend(socle::i18n::commands());
         v
     }
 
     pub(crate) fn run_command(&mut self, ctx: &egui::Context, id: &str) {
+        if let Some(code) = socle::i18n::run_command(id) {
+            self.s.langue = code.into();
+            return;
+        }
         match id {
             "open" => {
                 let p = winx::open_dialog();
@@ -82,7 +88,7 @@ impl App {
             "next" => self.neighbour(ctx, 1),
             "prev" => self.neighbour(ctx, -1),
             "openwith" => match winx::register_open_with() {
-                Ok(n) => self.toasts.ok(format!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel")),
+                Ok(n) => self.toasts.ok(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel", n = n)),
                 Err(e) => self.toasts.error(e),
             },
             "update" => self.check_updates(true),
@@ -119,7 +125,7 @@ impl App {
                         return;
                     }
                 }
-                self.toasts.error("Pas de sous-titres : glissez un fichier .srt ou .vtt sur la vidéo pour y chercher une phrase.");
+                self.toasts.error(tr!("Pas de sous-titres : glissez un fichier .srt ou .vtt sur la vidéo pour y chercher une phrase."));
             }
             _ => {
                 if let Some(what) = id.strip_prefix("img:") {

@@ -381,7 +381,7 @@ impl ApplicationHandler<UserEvent> for Runner {
             a.test_env(&self.ctx);
             a.preview_only = self.launch_preview;
             if !discret() {
-                if let Some(msg) = socle::crash::pending(APP) {
+                if let Some(msg) = socle::crash::pending_toast(APP, "Lecteur universel") {
                     a.toasts.error(msg);
                 }
             }
@@ -655,7 +655,7 @@ fn cli_convert(args: &[String]) -> i32 {
         let k = kind::of(&path);
         let ext = kind::ext(&path);
         let Some(t) = convert::targets(k, &ext).into_iter().find(|t| t.ext() == fmt.to_lowercase()) else {
-            eprintln!("{f} : pas de conversion vers {fmt}");
+            eprintln!("{}", socle::tr!("{f} : pas de conversion vers {fmt}", f = f, fmt = fmt));
             code = 1;
             continue;
         };
@@ -707,6 +707,9 @@ fn wait_process(pid: u32, ms: u32) {
 fn main() {
     let _ = T0.set(Instant::now());
     socle::crash::install(APP, env!("CARGO_PKG_VERSION"));
+    // Avant tout texte affiché ; LECTEUR_LANG=en force la langue (tests)
+    let langue = std::env::var("LECTEUR_LANG").unwrap_or_else(|_| app::Settings::load().langue);
+    socle::i18n::init(&[("en", include_str!("../lang/en.txt"))], &langue);
     // Mise à jour à l'essai : un plantage remet l'ancienne version (socle)
     socle::update::rollback_on_panic();
     if discret() && !socle::testmode::enabled() {
@@ -734,7 +737,7 @@ fn main() {
             }
         }
         let r = pdfgen::images_to_pdf(&pages, std::path::Path::new(&args[1]), 85);
-        println!("{} pages : {r:?}", pages.len());
+        println!("{} : {r:?}", socle::tr!("{n} page|{n} pages", n = pages.len()));
         std::process::exit(if r.is_ok() { 0 } else { 1 });
     }
     // --formats <ext ou fichier> : conversions possibles en JSON (sans fenêtre, < 1 ms), pour que
@@ -843,4 +846,15 @@ fn main() {
         eng: (0, 0),
     };
     let _ = event_loop.run_app(&mut runner);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn anglais_complet() {
+        let en = include_str!("../lang/en.txt");
+        socle::i18n::check(en).unwrap();
+        let manque = socle::i18n::missing(std::path::Path::new("src"), en);
+        assert!(manque.is_empty(), "textes sans anglais :\n{}", manque.join("\n"));
+    }
 }

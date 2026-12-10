@@ -29,7 +29,7 @@ pub fn open(path: &str, wake: std::sync::Arc<dyn Fn() + Send + Sync>) -> PdfWork
         let doc = match load(&path) {
             Ok(d) => d,
             Err(e) => {
-                let _ = tx.send(Msg::Error(format!("PDF illisible : {e}")));
+                let _ = tx.send(Msg::Error(socle::tr!("PDF illisible : {e}", e = e)));
                 wake();
                 return;
             }
@@ -64,7 +64,7 @@ pub fn open(path: &str, wake: std::sync::Arc<dyn Fn() + Send + Sync>) -> PdfWork
                     let _ = tx.send(Msg::Page { index, width, img });
                 }
                 Err(e) => {
-                    let _ = tx.send(Msg::Error(format!("page {} : {e}", index + 1)));
+                    let _ = tx.send(Msg::Error(socle::tr!("page {p} : {e}", p = index + 1, e = e)));
                 }
             }
             wake();
@@ -103,7 +103,7 @@ pub fn render(doc: &PdfDocument, index: u32, width: u32) -> Result<image::RgbaIm
 /// Texte de chaque page (lopdf : Windows.Data.Pdf ne donne que des images).
 /// Les PDF scannés (images seules) renvoient des pages vides.
 pub fn page_texts(path: &str) -> Result<Vec<String>, String> {
-    let doc = lopdf::Document::load(path).map_err(|e| format!("texte illisible : {e}"))?;
+    let doc = lopdf::Document::load(path).map_err(|e| socle::tr!("texte illisible : {e}", e = e))?;
     let pages: Vec<u32> = doc.get_pages().keys().copied().collect();
     Ok(pages
         .iter()

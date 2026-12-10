@@ -5,6 +5,7 @@ use crate::media::Player;
 use crate::pdf::{self, PdfWorker};
 use crate::theme::{self, Palette};
 use crate::winx;
+use socle::tr;
 
 #[path = "app_ui.rs"]
 mod ui;
@@ -45,6 +46,8 @@ pub struct Settings {
     pub palette_recent: Vec<String>,
     /// Recherches récentes (autocomplétion des champs Ctrl+F)
     pub search_history: socle::autocomplete::History,
+    /// Langue de l'interface ("fr", "en") ; "" = celle de Windows
+    pub langue: String,
 }
 
 impl Settings {
@@ -430,7 +433,7 @@ impl App {
     fn install_update(&mut self) {
         let Some(r) = self.update.clone() else { return };
         self.upd_installing = true;
-        self.start_job(format!("Mise à jour v{}", r.version), move |pr| crate::update::install(&r, pr).map(|p| vec![p]));
+        self.start_job(tr!("Mise à jour v{v}", v = r.version), move |pr| crate::update::install(&r, pr).map(|p| vec![p]));
     }
 
     /// Réglages de test (captures automatiques) : LECTEUR_DARK, LECTEUR_RAIL=edit|info.
@@ -655,9 +658,9 @@ impl App {
                 m.subs = Some((p.file_name().unwrap_or_default().to_string_lossy().into_owned(), c));
                 m.subs_on = true;
                 m.sub_offset = 0.0;
-                self.say(format!("Sous-titres chargés ({n} répliques)"), false);
+                self.say(tr!("Sous-titres chargés ({n} réplique)|Sous-titres chargés ({n} répliques)", n = n), false);
             }
-            None => self.say("Fichier de sous-titres illisible", true),
+            None => self.say(tr!("Fichier de sous-titres illisible"), true),
         }
         true
     }
@@ -717,7 +720,7 @@ impl App {
                             Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), true),
                         };
                         if lossy && text.chars().filter(|c| *c == '\u{FFFD}').count() > text.len() / 20 + 8 {
-                            View::Error("Fichier binaire : pas d'aperçu possible.".into())
+                            View::Error(tr!("Fichier binaire : pas d'aperçu possible.").into())
                         } else {
                             let text = text.replace("\r\n", "\n");
                             View::Text(Box::new(TxtV { saved: text.clone(), text, lang: kind::ext(&path), wrap: false, lossy, truncated, crlf, ed: Default::default() }))
@@ -879,7 +882,7 @@ impl App {
             ctx.request_repaint_after(d);
         }
         if let Some(e) = self.saver.take_error() {
-            self.toasts.error(format!("Réglages non enregistrés : {e}"));
+            self.toasts.error(tr!(socle::i18n::txt::REGLAGES_ERREUR, e = e));
         }
     }
 
@@ -901,7 +904,7 @@ impl App {
         }
         if self.tabs[i].dirty() && !self.tabs[i].confirm_close {
             self.tabs[i].confirm_close = true;
-            self.say("Modifications non enregistrées : fermez à nouveau pour les abandonner.", true);
+            self.say(tr!("Modifications non enregistrées : fermez à nouveau pour les abandonner."), true);
             return;
         }
         self.store_position(i);
@@ -915,7 +918,7 @@ impl App {
     fn neighbour(&mut self, ctx: &egui::Context, dir: i32) {
         let Some(t) = self.tabs.get(self.active) else { return };
         if t.dirty() {
-            self.say("Enregistrez d'abord vos modifications.", true);
+            self.say(tr!("Enregistrez d'abord vos modifications."), true);
             return;
         }
         let list = self.neighbours(self.active);
@@ -966,8 +969,8 @@ impl App {
                         self.update = Some(rel);
                         self.upd_hidden = false;
                     }
-                    Ok(None) if manual => self.say(format!("Le lecteur est à jour (v{}).", env!("CARGO_PKG_VERSION")), false),
-                    Err(e) if manual => self.say(format!("Vérification impossible : {e}"), true),
+                    Ok(None) if manual => self.say(tr!("Le lecteur est à jour (v{v}).", v = env!("CARGO_PKG_VERSION")), false),
+                    Err(e) if manual => self.say(tr!("Vérification impossible : {e}", e = e), true),
                     _ => {}
                 }
             }
@@ -987,7 +990,7 @@ impl App {
                             }
                             self.want_exit = true;
                         }
-                        Err(e) => self.say(format!("Mise à jour impossible : {e}"), true),
+                        Err(e) => self.say(tr!("Mise à jour impossible : {e}", e = e), true),
                     }
                 }
             }
@@ -1002,9 +1005,9 @@ impl App {
                     Ok(paths) => {
                         let n = paths.len();
                         self.last_out = paths;
-                        self.say(if n > 1 { format!("{label} : {n} fichiers créés") } else { format!("{label} : terminé") }, false);
+                        self.say(if n > 1 { tr!("{a} : {n} fichier créé|{a} : {n} fichiers créés", a = label, n = n) } else { tr!("{a} : terminé", a = label) }, false);
                     }
-                    Err(e) => self.say(format!("{label} : {e}"), true),
+                    Err(e) => self.say(tr!("{a} : {b}", a = label, b = e), true),
                 }
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -1121,7 +1124,7 @@ impl App {
                         }
                     }
                     if let Some(e) = err {
-                        t.view = View::Error(format!("Image illisible : {e}"));
+                        t.view = View::Error(tr!("Image illisible : {e}", e = e));
                     }
                 }
                 View::DocxLoading(rx) => {
@@ -1129,7 +1132,7 @@ impl App {
                     if let Some(r) = got {
                         t.view = match r {
                             Ok(b) => View::Docx(b),
-                            Err(e) => View::Error(format!("Document illisible : {e}")),
+                            Err(e) => View::Error(tr!("Document illisible : {e}", e = e)),
                         };
                     }
                 }
@@ -1150,10 +1153,10 @@ impl App {
                         let txt = t.get(pg as usize).cloned().unwrap_or_default();
                         v.copy_page = None;
                         if txt.trim().is_empty() {
-                            self.toasts.error("Pas de texte sur cette page (PDF scanné ?)");
+                            self.toasts.error(tr!("Pas de texte sur cette page (PDF scanné ?)"));
                         } else {
                             ctx.copy_text(txt);
-                            self.toasts.ok("Texte de la page copié");
+                            self.toasts.ok(tr!("Texte de la page copié"));
                         }
                     }
                     if (v.find_open || v.copy_page.is_some() || std::env::var("LECTEUR_PDF_TEXTE").is_ok()) && v.texts.is_none() && v.texts_rx.is_none() {
@@ -1369,7 +1372,7 @@ impl App {
                     self.capture();
                 }
                 if no_subs {
-                    self.say("Pas de sous-titres : glissez un fichier .srt ou .vtt sur la vidéo pour y chercher une phrase.", true);
+                    self.say(tr!("Pas de sous-titres : glissez un fichier .srt ou .vtt sur la vidéo pour y chercher une phrase."), true);
                 }
                 if export {
                     self.export_moment();
@@ -1429,7 +1432,7 @@ impl App {
             // Un panic (décodeur, encodeur…) devient une erreur affichée, pas un travail bloqué.
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&pr))).unwrap_or_else(|e| {
                 let m = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                Err(format!("erreur interne {m}").trim().to_string())
+                Err(tr!("erreur interne {m}", m = m).trim().to_string())
             });
             if let Ok(mut d) = d2.lock() {
                 *d = Some(r);
@@ -1460,7 +1463,7 @@ impl App {
         self.last_out.clear();
         // Plusieurs images → un seul PDF (dans l'ordre des onglets)
         if tg == Target::Pdf && n > 1 && opts.pdf_merge && sources.iter().all(|s| s.kind == Kind::Image) {
-            self.start_job(format!("→ PDF ({n} pages)"), move |pr| {
+            self.start_job(tr!("→ PDF ({n} page)|→ PDF ({n} pages)", n = n), move |pr| {
                 let mut pages = Vec::new();
                 for (i, s) in sources.iter().enumerate() {
                     let img = match &s.image {
@@ -1473,7 +1476,7 @@ impl App {
                 let first = &sources[0].path;
                 let dir = first.parent().unwrap_or(Path::new(".")).to_path_buf();
                 let stem = first.file_stem().unwrap_or_default().to_string_lossy().to_string();
-                let out = kind::free_path(&dir, &format!("{stem} (+{} pages)", n - 1), "pdf");
+                let out = kind::free_path(&dir, &tr!("{s} (+{n} page)|{s} (+{n} pages)", s = stem, n = n - 1), "pdf");
                 crate::pdfgen::images_to_pdf(&pages, &out, 85)?;
                 Ok(vec![out])
             });
@@ -1486,7 +1489,7 @@ impl App {
                 let sub = |f: f32| pr((i as f32 + f) / n as f32);
                 match convert::run(s, tg, &opts, &sub) {
                     Ok(mut v) => out.append(&mut v),
-                    Err(e) => errs.push(format!("{} : {e}", s.path.file_name().unwrap_or_default().to_string_lossy())),
+                    Err(e) => errs.push(tr!("{a} : {b}", a = s.path.file_name().unwrap_or_default().to_string_lossy(), b = e)),
                 }
             }
             if out.is_empty() && !errs.is_empty() { Err(errs.join(" ; ")) } else { Ok(out) }
@@ -1504,12 +1507,12 @@ impl App {
         // travail de fond (environ 100 ms : l'interface ne se fige pas).
         if pl.hw_render {
             let out = kind::free_path(&dir, &format!("{stem} {}", hms(at).replace(':', "m")), "png");
-            self.start_job("Capture".into(), move |_| {
+            self.start_job(tr!("Capture").into(), move |_| {
                 let img = crate::media::video_frames(&path.to_string_lossy(), at, at + 0.25, 8.0, 0, &|_| {})
                     .map_err(|e| e.message().to_string())?
                     .into_iter()
                     .next()
-                    .ok_or("aucune image à cet instant")?;
+                    .ok_or(tr!("aucune image à cet instant"))?;
                 img.save(&out).map_err(|e| e.to_string())?;
                 arboard_copy(img.as_raw(), img.width(), img.height());
                 Ok(vec![out])
@@ -1518,7 +1521,7 @@ impl App {
         }
         let img = pl.capture();
         let Some(img) = img else {
-            self.say("Capture impossible pour l'instant.", true);
+            self.say(tr!("Capture impossible pour l'instant."), true);
             return;
         };
         let out = kind::free_path(&dir, &format!("{stem} {}", hms(at).replace(':', "m")), "png");
@@ -1530,7 +1533,7 @@ impl App {
         match saved {
             Ok(_) => {
                 self.last_out = vec![out.clone()];
-                self.say(format!("Image capturée : {}{}", out.file_name().unwrap_or_default().to_string_lossy(), if clip { " (copiée)" } else { "" }), false);
+                self.say(if clip { tr!("Image capturée et copiée : {f}", f = out.file_name().unwrap_or_default().to_string_lossy()) } else { tr!("Image capturée : {f}", f = out.file_name().unwrap_or_default().to_string_lossy()) }, false);
             }
             Err(e) => self.say(e.to_string(), true),
         }
@@ -1553,7 +1556,7 @@ impl App {
     fn cut_media(&mut self, precise: bool) {
         let Some(t) = self.tabs.get(self.active) else { return };
         let Some((a, b)) = t.range() else {
-            self.say("Choisissez d'abord une plage : rapprochez les poignées, ou touches I / O.", true);
+            self.say(tr!("Choisissez d'abord une plage : rapprochez les poignées, ou touches I / O."), true);
             return;
         };
         let src = t.path.clone();
@@ -1566,11 +1569,11 @@ impl App {
             View::Media(m) => m.p.as_ref().map(|p| p.duration).unwrap_or(0.0),
             _ => 0.0,
         };
-        let label = if kind == Kind::Video { if precise { "Coupe précise" } else { "Coupe rapide" } } else { "Extrait" };
+        let label = if kind == Kind::Video { if precise { tr!("Coupe précise") } else { tr!("Coupe rapide") } } else { tr!("Extrait") };
         self.start_job(label.into(), move |pr| {
             let s = src.to_string_lossy().to_string();
             if kind == Kind::Video {
-                let out = kind::free_path(&dir, &format!("{stem} (extrait)"), "mp4");
+                let out = kind::free_path(&dir, &format!("{stem} ({})", tr!("extrait")), "mp4");
                 let os = out.to_string_lossy().to_string();
                 let fast = if precise { Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL)) } else { crate::montage::remux(&s, &os, a, b, pr) };
                 if fast.is_err() {
@@ -1580,12 +1583,12 @@ impl App {
                 }
                 Ok(vec![out])
             } else if ext == "mp3" {
-                let out = kind::free_path(&dir, &format!("{stem} (extrait)"), "mp3");
+                let out = kind::free_path(&dir, &format!("{stem} ({})", tr!("extrait")), "mp3");
                 crate::media::cut_mp3(&s, &out.to_string_lossy(), a, b)?;
                 Ok(vec![out])
             } else {
                 let pcm = crate::media::decode_pcm(&s, Some((a, b)), pr).map_err(|e| e.message().to_string())?;
-                let out = kind::free_path(&dir, &format!("{stem} (extrait)"), "wav");
+                let out = kind::free_path(&dir, &format!("{stem} ({})", tr!("extrait")), "wav");
                 crate::media::write_wav(&pcm, &out.to_string_lossy())?;
                 Ok(vec![out])
             }
@@ -1605,7 +1608,7 @@ impl App {
     fn edit_image(&mut self, what: &str) {
         let Some(View::Image(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) else { return };
         if !v.full {
-            self.toasts.info("Image encore en chargement…");
+            self.toasts.info(tr!("Image encore en chargement…"));
             return;
         }
         v.disp = None;
@@ -1656,7 +1659,7 @@ impl App {
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
         let ext = kind::ext(&path);
-        let target = if replace { path.clone() } else { kind::free_path(&dir, &format!("{stem} (modifié)"), &ext) };
+        let target = if replace { path.clone() } else { kind::free_path(&dir, &format!("{stem} ({})", tr!("modifié")), &ext) };
         // Rien à enregistrer (texte inchangé ou tronqué, image non modifiée) : pas de sauvegarde inutile
         let changed = match &t.view {
             View::Text(v) => !v.truncated && v.text != v.saved,
@@ -1670,7 +1673,7 @@ impl App {
             // L'original est copié dans Documents\Lecteur universel\Sauvegardes avant d'être
             // remplacé ; si la copie échoue, on ne remplace rien.
             if let Err(e) = backup_original(&path) {
-                self.toasts.error(format!("Sauvegarde impossible, l'original n'est pas remplacé : {e}"));
+                self.toasts.error(tr!("Sauvegarde impossible, l'original n'est pas remplacé : {e}", e = e));
                 return;
             }
         }
@@ -1719,9 +1722,9 @@ impl App {
                 if !replace {
                     self.last_out = vec![target.clone()];
                 }
-                self.say(format!("Enregistré : {}", target.file_name().unwrap_or_default().to_string_lossy()), false)
+                self.say(tr!("Enregistré : {f}", f = target.file_name().unwrap_or_default().to_string_lossy()), false)
             }
-            Err(e) => self.say(format!("Échec de l'enregistrement : {e}"), true),
+            Err(e) => self.say(tr!("Échec de l'enregistrement : {e}", e = e), true),
         }
     }
 }
@@ -1790,7 +1793,13 @@ fn fmt_date(secs: i64) -> String {
     let days = secs.div_euclid(86400);
     let rem = secs.rem_euclid(86400);
     let (y, m, d) = civil(days);
-    format!("{d:02}/{m:02}/{y} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
+    let (h, min) = (rem / 3600, (rem % 3600) / 60);
+    if socle::i18n::current() == "fr" {
+        format!("{d:02}/{m:02}/{y} {h:02}:{min:02} UTC")
+    } else {
+        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize - 1) % 12];
+        format!("{month} {d}, {y}, {h:02}:{min:02} UTC")
+    }
 }
 
 fn civil(z: i64) -> (i64, u32, u32) {

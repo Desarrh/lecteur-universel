@@ -5,6 +5,7 @@
 use super::*;
 use crate::icons::{self, Icon, Look};
 use egui::{Popup, UiBuilder};
+use socle::tr;
 
 const LIGHT: Color32 = Color32::from_rgb(0xF5, 0xED, 0xDC);
 const BAR: Color32 = Color32::from_rgb(0x0F, 0x1B, 0x2D);
@@ -103,7 +104,7 @@ impl App {
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop")));
             painter.rect_filled(r, CornerRadius::same(14), p.accent.gamma_multiply(0.18));
             painter.rect_stroke(r, CornerRadius::same(14), Stroke::new(2.0, p.accent), egui::StrokeKind::Inside);
-            painter.text(r.center(), Align2::CENTER_CENTER, "Lâchez pour ouvrir", FontId::proportional(26.0), p.text);
+            painter.text(r.center(), Align2::CENTER_CENTER, tr!("Lâchez pour ouvrir"), FontId::proportional(26.0), p.text);
         }
         self.draw_toast(&ctx);
         self.draw_palette(&ctx);
@@ -174,7 +175,7 @@ impl App {
                                     r.on_hover_text(t.path.to_string_lossy());
                                 }
                                 ui.add_space(4.0);
-                                if icons::button(ui, Icon::Plus, 30.0, ghost(&p), "Ouvrir… (Ctrl+O)").clicked() {
+                                if icons::button(ui, Icon::Plus, 30.0, ghost(&p), tr!("Ouvrir… (Ctrl+O)")).clicked() {
                                     open_dialog = true;
                                 }
                             });
@@ -182,32 +183,51 @@ impl App {
                 });
                 ui.scope_builder(UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
-                    let more = icons::button(ui, Icon::More, 32.0, ghost(&p), "Plus d'options et raccourcis");
+                    let more = icons::button(ui, Icon::More, 32.0, ghost(&p), tr!("Plus d'options et raccourcis"));
                     let menu = Popup::menu(&more).show(|ui| {
                         ui.set_min_width(270.0);
-                        if ui.button("Ajouter à « Ouvrir avec » de Windows").clicked() {
+                        if ui.button(tr!("Ajouter à « Ouvrir avec » de Windows")).clicked() {
                             match winx::register_open_with() {
-                                Ok(n) => self.say(format!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel"), false),
+                                Ok(n) => self.say(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel", n = n), false),
                                 Err(e) => self.say(e, true),
                             }
                         }
-                        if ui.button("Ouvrir un fichier…   Ctrl+O").clicked() {
+                        if ui.button(tr!("Ouvrir un fichier…   Ctrl+O")).clicked() {
                             open_dialog = true;
                         }
                         ui.separator();
                         let checking = self.upd_rx.is_some();
-                        if ui.add_enabled(!checking, egui::Button::new(if checking { "Vérification…" } else { "Vérifier les mises à jour" })).clicked() {
+                        if ui.add_enabled(!checking, egui::Button::new(if checking { tr!("Vérification…") } else { tr!("Vérifier les mises à jour") })).clicked() {
                             self.check_updates(true);
                         }
                         let mut auto = !self.s.no_auto_update;
-                        if ui.checkbox(&mut auto, "Vérifier automatiquement (1 fois par jour)").changed() {
+                        if ui.checkbox(&mut auto, tr!("Vérifier automatiquement (1 fois par jour)")).changed() {
                             self.s.no_auto_update = !auto;
                         }
+                        ui.horizontal(|ui| {
+                            ui.label(tr!(socle::i18n::txt::LANGUE));
+                            let auto = ("", tr!(socle::i18n::txt::AUTO));
+                            for (code, name) in std::iter::once(auto).chain(socle::i18n::languages()) {
+                                if ui.selectable_label(self.s.langue == code, name).clicked() {
+                                    self.s.langue = code.into();
+                                    socle::i18n::set(code);
+                                }
+                            }
+                        });
                         ui.label(RichText::new(format!("Lecteur universel v{} · socle v{} · github.com/{}", env!("CARGO_PKG_VERSION"), socle::VERSION, crate::update::REPO)).size(11.5).color(p.muted));
                         ui.separator();
                         ui.label(
                             RichText::new(
-                                "Tab  vue épurée     F  plein écran\nPgPréc / PgSuiv  fichier voisin\nEspace  lecture     ← →  ±5 s     J  L  ±10 s\n,  .  image par image\nI  O  début / fin de coupe     X  tout garder\nC  capture vidéo\nCtrl+S  copie     Ctrl+Maj+S  remplacer",
+                                [
+                                    tr!("Tab  vue épurée     F  plein écran"),
+                                    tr!("PgPréc / PgSuiv  fichier voisin"),
+                                    tr!("Espace  lecture     ← →  ±5 s     J  L  ±10 s"),
+                                    tr!(",  .  image par image"),
+                                    tr!("I  O  début / fin de coupe     X  tout garder"),
+                                    tr!("C  capture vidéo"),
+                                    tr!("Ctrl+S  copie     Ctrl+Maj+S  remplacer"),
+                                ]
+                                .join("\n"),
                             )
                             .monospace()
                             .size(11.5)
@@ -218,18 +238,18 @@ impl App {
                         self.occl.push(m.response.rect);
                     }
                     let dark = self.s.dark;
-                    if icons::button(ui, if dark { Icon::Sun } else { Icon::Moon }, 32.0, ghost(&p), "Thème clair / sombre").clicked() {
+                    if icons::button(ui, if dark { Icon::Sun } else { Icon::Moon }, 32.0, ghost(&p), tr!("Thème clair / sombre")).clicked() {
                         self.set_theme(&ctx, !dark);
                     }
                     if !self.tabs.is_empty() {
-                        if icons::button(ui, Icon::Panel, 32.0, ghost(&p), "Panneau Modifier / Convertir / Infos").clicked() {
+                        if icons::button(ui, Icon::Panel, 32.0, ghost(&p), tr!("Panneau Modifier / Convertir / Infos")).clicked() {
                             if win_w < NARROW {
                                 self.rail_forced = !self.rail_forced;
                             } else {
                                 self.s.hide_rail = !self.s.hide_rail;
                             }
                         }
-                        if icons::button(ui, Icon::Clean, 32.0, ghost(&p), "Vue épurée (Tab) — F : plein écran").clicked() {
+                        if icons::button(ui, Icon::Clean, 32.0, ghost(&p), tr!("Vue épurée (Tab) — F : plein écran")).clicked() {
                             self.panels = false;
                         }
                     }
@@ -269,17 +289,17 @@ impl App {
             ui.horizontal_centered(|ui| {
                 let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 icons::paint(ui.painter(), ir, Icon::Open, p.accent);
-                ui.label(RichText::new(format!("Mise à jour v{} disponible", r.version)).color(p.text).strong());
+                ui.label(RichText::new(tr!(socle::i18n::txt::MAJ_DISPO, v = format!("v{}", r.version))).color(p.text).strong());
                 let first = r.notes.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).unwrap_or("");
                 if !first.is_empty() {
                     let g = socle::ui::trunc(ui, first.trim_start_matches(['-', '*', ' ']), FontId::proportional(12.5), p.muted, (ui.available_width() - 260.0).max(40.0));
                     ui.label(g);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !installing && ui.add(egui::Button::new(RichText::new("Plus tard").color(p.muted)).frame(false)).clicked() {
+                    if !installing && ui.add(egui::Button::new(RichText::new(tr!("Plus tard")).color(p.muted)).frame(false)).clicked() {
                         later = true;
                     }
-                    let lab = if installing { "Installation…" } else { "Installer et relancer" };
+                    let lab = if installing { tr!("Installation…") } else { tr!("Installer et relancer") };
                     if ui.add_enabled(!installing, egui::Button::new(RichText::new(lab).color(p.on_accent).strong()).fill(p.accent)).clicked() {
                         install = true;
                     }
@@ -304,15 +324,15 @@ impl App {
                 View::Image(v) => {
                     parts.push(format!("{} × {}", v.dims().0, v.dims().1));
                     if v.frames > 1 {
-                        parts.push(format!("{} images", v.frames));
+                        parts.push(tr!("{n} image|{n} images", n = v.frames));
                     }
                 }
-                View::Pdf(v) => parts.push(format!("{} pages", v.pages)),
-                View::Docx(b) => parts.push(format!("{} mots", docx::word_count(b))),
-                View::DocxLoading(_) => parts.push("lecture…".into()),
+                View::Pdf(v) => parts.push(tr!("{n} page|{n} pages", n = v.pages)),
+                View::Docx(b) => parts.push(tr!("{n} mot|{n} mots", n = docx::word_count(b))),
+                View::DocxLoading(_) => parts.push(tr!("lecture…").into()),
                 View::Text(v) => {
-                    parts.push(format!("{} lignes", v.text.lines().count()));
-                    parts.push(if v.lossy { "non UTF-8".into() } else { "UTF-8".into() });
+                    parts.push(tr!("{n} ligne|{n} lignes", n = v.text.lines().count()));
+                    parts.push(if v.lossy { tr!("non UTF-8").into() } else { "UTF-8".into() });
                 }
                 View::Media(m) => {
                     if let Some(pl) = &m.p {
@@ -334,15 +354,15 @@ impl App {
                     // message éphémère du socle à la place des infos du fichier
                     self.toasts.ui(ui, &p);
                 } else {
-                    let g = socle::ui::trunc(ui, &info.unwrap_or_else(|| "Prêt".into()), FontId::monospace(11.5), p.muted, ui.available_width() - right_w - 10.0);
+                    let g = socle::ui::trunc(ui, &info.unwrap_or_else(|| tr!("Prêt").into()), FontId::monospace(11.5), p.muted, ui.available_width() - right_w - 10.0);
                     ui.label(g);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some((label, f)) = job {
                         ui.add(egui::ProgressBar::new(f).desired_width(120.0).desired_height(10.0).fill(p.accent));
-                        ui.label(RichText::new(format!("{label} {:.0} %", f * 100.0)).size(12.0).color(p.accent));
+                        ui.label(RichText::new(format!("{label} {}", tr!("{p} %", p = format!("{:.0}", f * 100.0)))).size(12.0).color(p.accent));
                     } else if right_w > 0.0 {
-                        ui.label(RichText::new("Glisser-déposer · Ctrl+O · Tab vue épurée · F plein écran · ⋯ raccourcis").size(12.0).color(p.muted));
+                        ui.label(RichText::new(tr!("Glisser-déposer · Ctrl+O · Tab vue épurée · F plein écran · ⋯ raccourcis")).size(12.0).color(p.muted));
                     }
                 });
             });
@@ -367,8 +387,8 @@ impl App {
         let badge = Rect::from_center_size(c - vec2(0.0, 50.0), vec2(72.0, 72.0));
         ui.painter().rect_filled(badge, CornerRadius::same(20), p.accent);
         icons::paint(ui.painter(), Rect::from_center_size(badge.center(), Vec2::splat(36.0)), Icon::Open, p.on_accent);
-        ui.painter().text(c + vec2(0.0, 14.0), Align2::CENTER_CENTER, "Déposez un fichier, ou cliquez pour ouvrir", FontId::proportional(21.0), p.text);
-        ui.painter().text(c + vec2(0.0, 44.0), Align2::CENTER_CENTER, "PDF · Word · images · MP3 · WAV · MP4 · texte et code", FontId::proportional(14.0), p.muted);
+        ui.painter().text(c + vec2(0.0, 14.0), Align2::CENTER_CENTER, tr!("Déposez un fichier, ou cliquez pour ouvrir"), FontId::proportional(21.0), p.text);
+        ui.painter().text(c + vec2(0.0, 44.0), Align2::CENTER_CENTER, tr!("PDF · Word · images · MP3 · WAV · MP4 · texte et code"), FontId::proportional(14.0), p.muted);
         if r.clicked() {
             let v = winx::open_dialog();
             self.open_paths(&ctx, v);
@@ -379,7 +399,7 @@ impl App {
         let mut open = None;
         let area = Rect::from_min_max(pos2(zone.left(), zone.bottom() + 20.0), pos2(zone.right(), full.bottom() - 10.0));
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-            ui.label(RichText::new("RÉCENTS").size(11.0).strong().color(p.muted));
+            ui.label(RichText::new(tr!("RÉCENTS")).size(11.0).strong().color(p.muted));
             ui.add_space(6.0);
             let recents: Vec<PathBuf> = self.s.recents.iter().map(PathBuf::from).filter(|p| p.exists()).take(8).collect();
             let cols = ((area.width() / 250.0).floor() as usize).clamp(1, 4);
@@ -397,7 +417,7 @@ impl App {
                         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         let g = socle::ui::trunc(ui, &name, FontId::proportional(13.0), p.text, w - 62.0);
                         ui.painter().galley(pos2(rect.left() + 52.0, rect.top() + 9.0), g, p.text);
-                        let pos = self.s.positions.get(&path.to_string_lossy().to_string()).map(|v| if k == Kind::Pdf { format!("page {}", *v as u32 + 1) } else { format!("reprendre à {}", hms(*v)) });
+                        let pos = self.s.positions.get(&path.to_string_lossy().to_string()).map(|v| if k == Kind::Pdf { tr!("page {p}", p = *v as u32 + 1) } else { tr!("reprendre à {t}", t = hms(*v)) });
                         let g = socle::ui::trunc(ui, &pos.unwrap_or_else(|| kind::label(k).into()), FontId::proportional(11.5), p.muted, w - 62.0);
                         ui.painter().galley(pos2(rect.left() + 52.0, rect.bottom() - 21.0), g, p.muted);
                         if r.clicked() {
@@ -431,7 +451,7 @@ impl App {
             View::Text(v) => draw_text(ui, v, &p, &mut self.s.search_history),
             View::Docx(b) => draw_docx(ui, b, &p),
             View::DocxLoading(_) => {
-                ui.centered_and_justified(|ui| ui.label(RichText::new("Ouverture du document…").color(p.muted)));
+                ui.centered_and_justified(|ui| ui.label(RichText::new(tr!("Ouverture du document…")).color(p.muted)));
             }
             View::Pdf(v) => draw_pdf(ui, v, &p, &mut self.s.search_history),
             View::Media(m) => {
@@ -480,7 +500,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     if list.len() > 1 {
-                        if icons::button(ui, Icon::StepBack, 30.0, on_dark(), "Fichier précédent (PgPréc)").clicked() {
+                        if icons::button(ui, Icon::StepBack, 30.0, on_dark(), tr!("Fichier précédent (PgPréc)")).clicked() {
                             nb = -1;
                         }
                     }
@@ -488,20 +508,20 @@ impl App {
                     ui.label(g);
                     if let Some(i) = pos.filter(|_| list.len() > 1) {
                         ui.label(RichText::new(format!("{} / {}", i + 1, list.len())).color(MUTED_DARK).size(12.0));
-                        if icons::button(ui, Icon::StepFwd, 30.0, on_dark(), "Fichier suivant (PgSuiv)").clicked() {
+                        if icons::button(ui, Icon::StepFwd, 30.0, on_dark(), tr!("Fichier suivant (PgSuiv)")).clicked() {
                             nb = 1;
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        if icons::button(ui, Icon::Close, 30.0, on_dark(), "Fermer").clicked() {
+                        if icons::button(ui, Icon::Close, 30.0, on_dark(), tr!("Fermer")).clicked() {
                             close = true;
                         }
                         let fi = if self.fullscreen { Icon::Unfullscreen } else { Icon::Fullscreen };
-                        if icons::button(ui, fi, 30.0, on_dark(), "Plein écran (F)").clicked() {
+                        if icons::button(ui, fi, 30.0, on_dark(), tr!("Plein écran (F)")).clicked() {
                             fs = true;
                         }
-                        if icons::button(ui, Icon::Panel, 30.0, on_dark(), "Afficher les panneaux (Tab)").clicked() {
+                        if icons::button(ui, Icon::Panel, 30.0, on_dark(), tr!("Afficher les panneaux (Tab)")).clicked() {
                             show_panels = true;
                         }
                     });
@@ -555,7 +575,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 3.0;
             let w = (ui.available_width() - 6.0) / 3.0;
             ui.horizontal(|ui| {
-                for (r, label) in [(Rail::Edit, "Modifier"), (Rail::Convert, "Convertir"), (Rail::Info, "Infos")] {
+                for (r, label) in [(Rail::Edit, tr!("Modifier")), (Rail::Convert, tr!("Convertir")), (Rail::Info, tr!("Infos"))] {
                     let sel = self.rail == r;
                     let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
                     if sel {
@@ -595,20 +615,20 @@ impl App {
         match view {
             View::Image(v) => {
                 if v.frames > 1 {
-                    ui.label(RichText::new("GIF animé : les modifications ne s'appliquent qu'à la première image.").size(12.0).color(p.live));
+                    ui.label(RichText::new(tr!("GIF animé : les modifications ne s'appliquent qu'à la première image.")).size(12.0).color(p.live));
                 }
-                section(ui, "Transformer", &p);
+                section(ui, tr!("Transformer"), &p);
                 let grid = [
-                    (Icon::RotL, "Pivoter ←", "Pivoter à gauche", "Maj+R"),
-                    (Icon::RotR, "Pivoter →", "Pivoter à droite", "R"),
-                    (Icon::FlipH, "Miroir H", "Miroir horizontal", ""),
-                    (Icon::FlipV, "Miroir V", "Miroir vertical", ""),
+                    (Icon::RotL, tr!("Pivoter ←"), "Pivoter à gauche", "Maj+R"),
+                    (Icon::RotR, tr!("Pivoter →"), "Pivoter à droite", "R"),
+                    (Icon::FlipH, tr!("Miroir H"), "Miroir horizontal", ""),
+                    (Icon::FlipV, tr!("Miroir V"), "Miroir vertical", ""),
                 ];
                 for pair in grid.chunks(2) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         for (ic, lab, what, key) in pair {
-                            let tip = if key.is_empty() { what.to_string() } else { format!("{what} ({key})") };
+                            let tip = if key.is_empty() { tr!(what).to_string() } else { format!("{} ({})", tr!(what), socle::i18n::keys(key)) };
                             if icons::wide(ui, *ic, lab, "", half, None, &p).on_hover_text(tip).clicked() {
                                 action = Some(what);
                             }
@@ -616,7 +636,7 @@ impl App {
                     });
                     ui.add_space(4.0);
                 }
-                let cl = if v.crop { "Rogner : tracez le cadre" } else { "Rogner" };
+                let cl = if v.crop { tr!("Rogner : tracez le cadre") } else { tr!("Rogner") };
                 let cr = icons::wide(ui, Icon::Crop, cl, "", w, if v.crop { Some((p.sel_bg, p.text)) } else { None }, &p);
                 if cr.clicked() {
                     v.crop = !v.crop;
@@ -627,87 +647,87 @@ impl App {
                         let r = Rect::from_two_pos(a, b);
                         ui.add_space(4.0);
                         ui.label(RichText::new(format!("{:.0} × {:.0} px", r.width(), r.height())).monospace().color(p.muted));
-                        if icons::wide(ui, Icon::Check, "Appliquer le rognage", "Entrée", w, Some((p.accent, p.on_accent)), &p).clicked() {
+                        if icons::wide(ui, Icon::Check, tr!("Appliquer le rognage"), &socle::i18n::keys("Entrée"), w, Some((p.accent, p.on_accent)), &p).clicked() {
                             action = Some("Rogner");
                         }
                     }
                 }
-                section(ui, "Taille", &p);
+                section(ui, tr!("Taille"), &p);
                 ui.label(RichText::new(format!("{} × {} px", v.dims().0, v.dims().1)).monospace());
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if icons::wide(ui, Icon::Resize, "50 %", "", half, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Resize, tr!("50 %"), "", half, None, &p).clicked() {
                         action = Some("Réduire 50 %");
                     }
-                    if icons::wide(ui, Icon::Resize, "1920 px max", "", half, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Resize, tr!("1920 px max"), "", half, None, &p).clicked() {
                         action = Some("Limiter à 1920 px");
                     }
                 });
                 if !v.history.is_empty() {
-                    section(ui, "Historique", &p);
-                    ui.label(RichText::new(format!("Original {} × {}", v.orig.0, v.orig.1)).color(p.muted));
+                    section(ui, tr!("Historique"), &p);
+                    ui.label(RichText::new(tr!("Original {w} × {h}", w = v.orig.0, h = v.orig.1)).color(p.muted));
                     for h in &v.history {
-                        ui.label(format!("• {h}"));
+                        ui.label(format!("• {}", tr!(h.as_str())));
                     }
                     ui.add_space(4.0);
-                    if icons::wide(ui, Icon::Undo, "Annuler", "Ctrl+Z", w, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Undo, tr!("Annuler"), "Ctrl+Z", w, None, &p).clicked() {
                         action = Some("undo");
                     }
                 }
-                section(ui, "Enregistrer", &p);
+                section(ui, tr!("Enregistrer"), &p);
                 let dirty = !v.history.is_empty();
                 ui.add_enabled_ui(dirty, |ui| {
-                    if icons::wide(ui, Icon::Save, "Enregistrer une copie", "Ctrl+S", w, Some((p.accent, p.on_accent)), &p).clicked() {
+                    if icons::wide(ui, Icon::Save, tr!("Enregistrer une copie"), "Ctrl+S", w, Some((p.accent, p.on_accent)), &p).clicked() {
                         action = Some("save_copy");
                     }
                     ui.add_space(4.0);
-                    if icons::wide(ui, Icon::Copy, "Remplacer l'original", "Ctrl+Maj+S", w, None, &p).on_hover_text("Une sauvegarde est gardée dans %TEMP%").clicked() {
+                    if icons::wide(ui, Icon::Copy, tr!("Remplacer l'original"), &socle::i18n::keys("Ctrl+Maj+S"), w, None, &p).on_hover_text(tr!("L'original est gardé 30 jours dans Documents › Lecteur universel › Sauvegardes")).clicked() {
                         action = Some("save_replace");
                     }
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("Les métadonnées (EXIF, GPS) sont retirées à l'enregistrement.").size(12.0).color(p.muted));
+                ui.label(RichText::new(tr!("Les métadonnées (EXIF, GPS) sont retirées à l'enregistrement.")).size(12.0).color(p.muted));
             }
             View::Text(v) => {
-                section(ui, "Texte", &p);
-                ui.checkbox(&mut v.wrap, "Retour à la ligne automatique");
-                ui.label(RichText::new("Ctrl+F rechercher · Ctrl+H remplacer · Ctrl+G aller à la ligne").size(12.0).color(p.muted));
+                section(ui, tr!("Texte"), &p);
+                ui.checkbox(&mut v.wrap, tr!("Retour à la ligne automatique"));
+                ui.label(RichText::new(tr!("Ctrl+F rechercher · Ctrl+H remplacer · Ctrl+G aller à la ligne")).size(12.0).color(p.muted));
                 if matches!(v.lang.as_str(), "md" | "markdown") {
-                    ui.checkbox(&mut v.ed.preview, "Aperçu Markdown (Ctrl+E)");
+                    ui.checkbox(&mut v.ed.preview, tr!("Aperçu Markdown (Ctrl+E)"));
                 }
                 if v.truncated {
-                    ui.label(RichText::new("Fichier tronqué à 8 Mo : enregistrement désactivé.").color(p.del));
+                    ui.label(RichText::new(tr!("Fichier tronqué à 8 Mo : enregistrement désactivé.")).color(p.del));
                 }
                 if v.lossy {
-                    ui.label(RichText::new("Encodage non UTF-8 : certains caractères sont remplacés.").color(p.live));
+                    ui.label(RichText::new(tr!("Encodage non UTF-8 : certains caractères sont remplacés.")).color(p.live));
                 }
-                section(ui, "Enregistrer", &p);
+                section(ui, tr!("Enregistrer"), &p);
                 let dirty = v.text != v.saved && !v.truncated;
                 ui.add_enabled_ui(dirty, |ui| {
-                    if icons::wide(ui, Icon::Save, "Enregistrer", "Ctrl+S", w, Some((p.accent, p.on_accent)), &p)
-                        .on_hover_text("Écrit le fichier ; l'ancienne version est gardée dans %LOCALAPPDATA%\\lecteur-universel\\sauvegardes")
+                    if icons::wide(ui, Icon::Save, tr!("Enregistrer"), "Ctrl+S", w, Some((p.accent, p.on_accent)), &p)
+                        .on_hover_text(tr!("L'original est gardé 30 jours dans Documents › Lecteur universel › Sauvegardes"))
                         .clicked()
                     {
                         action = Some("save_replace");
                     }
                     ui.add_space(4.0);
-                    if icons::wide(ui, Icon::Copy, "Enregistrer une copie", "Ctrl+Maj+S", w, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Copy, tr!("Enregistrer une copie"), &socle::i18n::keys("Ctrl+Maj+S"), w, None, &p).clicked() {
                         action = Some("save_copy");
                     }
                     ui.add_space(4.0);
-                    if icons::wide(ui, Icon::Reset, "Annuler les modifications", "", w, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Reset, tr!("Annuler les modifications"), "", w, None, &p).clicked() {
                         v.text = v.saved.clone();
                     }
                 });
             }
             View::Media(m) => {
                 let (cur, dur) = m.p.as_ref().map(|p| (p.time(), p.duration)).unwrap_or((0.0, 0.0));
-                section(ui, "Découpe", &p);
+                section(ui, tr!("Découpe"), &p);
                 let (a, b) = (sel.0.unwrap_or(0.0), sel.1.unwrap_or(dur));
                 Frame::new().fill(p.code).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    for (label, val, ic, tip, is_in) in [("Début", a, Icon::MarkIn, "Début ici (I)", true), ("Fin", b, Icon::MarkOut, "Fin ici (O)", false)] {
+                    for (label, val, ic, tip, is_in) in [(tr!("Début"), a, Icon::MarkIn, tr!("Début ici (I)"), true), (tr!("Fin"), b, Icon::MarkOut, tr!("Fin ici (O)"), false)] {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(label).color(p.muted));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -724,9 +744,9 @@ impl App {
                     }
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Durée").color(p.muted));
+                        ui.label(RichText::new(tr!("Durée")).color(p.muted));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if sel_range(*sel).is_some() && icons::button(ui, Icon::Reset, 26.0, ghost(&p), "Tout garder (X)").clicked() {
+                            if sel_range(*sel).is_some() && icons::button(ui, Icon::Reset, 26.0, ghost(&p), tr!("Tout garder (X)")).clicked() {
                                 *sel = (None, None);
                             }
                             ui.label(RichText::new(hms((b - a).max(0.0))).monospace().strong());
@@ -734,91 +754,91 @@ impl App {
                     });
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("Rapprochez les poignées de la frise, ou placez-vous image par image puis « Début ici » / « Fin ici ».").size(12.0).color(p.muted));
+                ui.label(RichText::new(tr!("Rapprochez les poignées de la frise, ou placez-vous image par image puis « Début ici » / « Fin ici ».")).size(12.0).color(p.muted));
                 ui.add_space(8.0);
                 let has = sel_range(*sel).is_some();
                 ui.add_enabled_ui(has, |ui| {
                     if kind == Kind::Video {
-                        if icons::wide(ui, Icon::Scissors, "Couper — rapide", "sans réencodage", w, Some((p.accent, p.on_accent)), &p)
-                            .on_hover_text("Instantané, qualité intacte. Démarre sur l'image clé la plus proche (quelques images plus tôt).")
+                        if icons::wide(ui, Icon::Scissors, tr!("Couper — rapide"), tr!("sans réencodage"), w, Some((p.accent, p.on_accent)), &p)
+                            .on_hover_text(tr!("Instantané, qualité intacte. Démarre sur l'image clé la plus proche (quelques images plus tôt)."))
                             .clicked()
                         {
                             action = Some("cut_fast");
                         }
                         ui.add_space(4.0);
-                        if icons::wide(ui, Icon::Scissors, "Couper — à l'image près", "réencode", w, None, &p).on_hover_text("Coupe exacte, réencodée en H.264 (plus long).").clicked() {
+                        if icons::wide(ui, Icon::Scissors, tr!("Couper — à l'image près"), tr!("réencode"), w, None, &p).on_hover_text(tr!("Coupe exacte, réencodée en H.264 (plus long).")).clicked() {
                             action = Some("cut_exact");
                         }
                     } else {
-                        let k = if ext == "mp3" { "sans réencodage" } else { "WAV" };
-                        if icons::wide(ui, Icon::Scissors, "Enregistrer l'extrait", k, w, Some((p.accent, p.on_accent)), &p).clicked() {
+                        let k = if ext == "mp3" { tr!("sans réencodage") } else { "WAV" };
+                        if icons::wide(ui, Icon::Scissors, tr!("Enregistrer l'extrait"), k, w, Some((p.accent, p.on_accent)), &p).clicked() {
                             action = Some("cut_fast");
                         }
                     }
                 });
-                section(ui, "Lecture", &p);
-                ui.checkbox(&mut m.loop_sel, "Boucler sur la sélection");
+                section(ui, tr!("Lecture"), &p);
+                ui.checkbox(&mut m.loop_sel, tr!("Boucler sur la sélection"));
                 if kind == Kind::Video {
-                    section(ui, "Sous-titres", &p);
+                    section(ui, tr!("Sous-titres"), &p);
                     match &m.subs {
                         Some((name, cues)) => {
-                            let g = socle::ui::trunc(ui, &format!("{name} · {} répliques", cues.len()), FontId::proportional(12.5), p.muted, w);
+                            let g = socle::ui::trunc(ui, &format!("{name} · {}", tr!("{n} réplique|{n} répliques", n = cues.len())), FontId::proportional(12.5), p.muted, w);
                             ui.label(g);
-                            ui.checkbox(&mut m.subs_on, "Afficher   V");
+                            ui.checkbox(&mut m.subs_on, tr!("Afficher   V"));
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("Décalage").color(p.muted));
-                                if ui.small_button("−0,1 s  G").clicked() {
+                                ui.label(RichText::new(tr!("Décalage")).color(p.muted));
+                                if ui.small_button(tr!("−0,1 s  G")).clicked() {
                                     m.sub_offset -= 0.1;
                                 }
-                                ui.label(RichText::new(format!("{:+.1} s", m.sub_offset).replace('.', ",")).monospace());
-                                if ui.small_button("+0,1 s  H").clicked() {
+                                ui.label(RichText::new(kind::dec(format!("{:+.1} s", m.sub_offset))).monospace());
+                                if ui.small_button(tr!("+0,1 s  H")).clicked() {
                                     m.sub_offset += 0.1;
                                 }
                             });
                         }
                         None => {
-                            ui.label(RichText::new("Aucun fichier .srt / .vtt à côté de la vidéo. Glissez-en un sur la vidéo, ou :").size(12.0).color(p.muted));
+                            ui.label(RichText::new(tr!("Aucun fichier .srt / .vtt à côté de la vidéo. Glissez-en un sur la vidéo, ou :")).size(12.0).color(p.muted));
                         }
                     }
                     ui.add_space(4.0);
-                    if icons::wide(ui, Icon::Open, "Charger des sous-titres…", "", w, None, &p).clicked() {
+                    if icons::wide(ui, Icon::Open, tr!("Charger des sous-titres…"), "", w, None, &p).clicked() {
                         action = Some("load_subs");
                     }
                 }
                 if kind == Kind::Video {
-                    section(ui, "Image", &p);
-                    if icons::wide(ui, Icon::Camera, "Capturer l'image", "C", w, None, &p).on_hover_text("PNG en pleine définition + copie dans le presse-papiers").clicked() {
+                    section(ui, tr!("Image"), &p);
+                    if icons::wide(ui, Icon::Camera, tr!("Capturer l'image"), "C", w, None, &p).on_hover_text(tr!("PNG en pleine définition + copie dans le presse-papiers")).clicked() {
                         action = Some("capture");
                     }
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        if icons::wide(ui, Icon::StepBack, "Image préc.", "", half, None, &p).on_hover_text("Touche ,").clicked() {
+                        if icons::wide(ui, Icon::StepBack, tr!("Image préc."), "", half, None, &p).on_hover_text(tr!("Touche ,")).clicked() {
                             action = Some("step_back");
                         }
-                        if icons::wide(ui, Icon::StepFwd, "Image suiv.", "", half, None, &p).on_hover_text("Touche .").clicked() {
+                        if icons::wide(ui, Icon::StepFwd, tr!("Image suiv."), "", half, None, &p).on_hover_text(tr!("Touche .")).clicked() {
                             action = Some("step_fwd");
                         }
                     });
                 }
             }
             View::Pdf(pv) => {
-                section(ui, "Texte", &p);
-                if icons::wide(ui, Icon::Open, "Rechercher dans le PDF", "Ctrl+F", w, None, &p).clicked() {
+                section(ui, tr!("Texte"), &p);
+                if icons::wide(ui, Icon::Open, tr!("Rechercher dans le PDF"), "Ctrl+F", w, None, &p).clicked() {
                     pv.find_open = true;
                     pv.focus_find = true;
                 }
                 ui.add_space(4.0);
-                if icons::wide(ui, Icon::Copy, &format!("Copier le texte de la page {}", pv.page + 1), "", w, None, &p).clicked() {
+                if icons::wide(ui, Icon::Copy, &tr!("Copier le texte de la page {p}", p = pv.page + 1), "", w, None, &p).clicked() {
                     // Le texte est extrait dans un fil ; la copie se fait dès qu'il arrive (tick).
                     pv.copy_page = Some(pv.page);
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new("Pour tout le texte : onglet Convertir › TXT.").size(12.0).color(p.muted));
+                ui.label(RichText::new(tr!("Pour tout le texte : onglet Convertir › TXT.")).size(12.0).color(p.muted));
             }
             View::Docx(_) | View::DocxLoading(_) => {
                 ui.add_space(8.0);
-                ui.label(RichText::new("Document en lecture seule. Convertissez-le depuis l'onglet Convertir (PDF, texte, Markdown, images…).").color(p.muted));
+                ui.label(RichText::new(tr!("Document en lecture seule. Convertissez-le depuis l'onglet Convertir (PDF, texte, Markdown, images…).")).color(p.muted));
             }
             View::Error(_) => {}
         }
@@ -832,12 +852,12 @@ impl App {
             Some("load_subs") => {
                 if let Some(p) = winx::open_dialog().into_iter().next() {
                     if !self.attach_subs(&p) {
-                        self.say("Ouvrez d'abord une vidéo", true);
+                        self.say(tr!("Ouvrez d'abord une vidéo"), true);
                     }
                 }
             }
-            Some("pdf_copied") => self.say("Texte de la page copié", false),
-            Some("pdf_notext") => self.say("Pas de texte sur cette page (PDF scanné ?)", true),
+            Some("pdf_copied") => self.say(tr!("Texte de la page copié"), false),
+            Some("pdf_notext") => self.say(tr!("Pas de texte sur cette page (PDF scanné ?)"), true),
             Some("step_back") | Some("step_fwd") => {
                 let fwd = action == Some("step_fwd");
                 if let Some(pl) = self.tabs.get_mut(self.active).and_then(|t| t.player()) {
@@ -856,7 +876,7 @@ impl App {
         let ext = kind::ext(&t.path);
         let targets = convert::targets(kind, &ext);
         if targets.is_empty() {
-            ui.label(RichText::new("Aucune conversion pour ce type de fichier.").color(p.muted));
+            ui.label(RichText::new(tr!("Aucune conversion pour ce type de fichier.")).color(p.muted));
             return;
         }
         if self.target.is_none_or(|x| !targets.contains(&x)) {
@@ -864,7 +884,7 @@ impl App {
         }
         let same: Vec<usize> = self.tabs.iter().enumerate().filter(|(_, x)| x.kind == kind).map(|(i, _)| i).collect();
         let range = t.range();
-        section(ui, "Vers", &p);
+        section(ui, tr!("Vers"), &p);
         let w = ui.available_width();
         let cw = (w - 8.0) / 2.0;
         for row in targets.chunks(2) {
@@ -902,88 +922,88 @@ impl App {
         let mut has_opts = true;
         match tg {
             Target::Jpg => {
-                section(ui, "Options", &p);
-                ui.add(egui::Slider::new(&mut self.opts.jpg_quality, 40..=100).text("qualité"));
+                section(ui, tr!("Options"), &p);
+                ui.add(egui::Slider::new(&mut self.opts.jpg_quality, 40..=100).text(tr!("qualité")));
             }
             Target::Webp => {
-                section(ui, "Options", &p);
-                ui.add(egui::Slider::new(&mut self.opts.webp_quality, 40..=100).text("qualité"));
-                ui.label(RichText::new(if self.opts.webp_quality >= 100 { "100 = sans perte" } else { "avec perte : très léger" }).size(12.0).color(p.muted));
+                section(ui, tr!("Options"), &p);
+                ui.add(egui::Slider::new(&mut self.opts.webp_quality, 40..=100).text(tr!("qualité")));
+                ui.label(RichText::new(if self.opts.webp_quality >= 100 { tr!("100 : sans perte") } else { tr!("avec perte : très léger") }).size(12.0).color(p.muted));
             }
             Target::Mp3 => {
-                section(ui, "Options", &p);
-                chips(ui, "Débit", &mut self.opts.mp3_kbps, &[(128, "128"), (192, "192"), (320, "320 kbit/s")]);
+                section(ui, tr!("Options"), &p);
+                chips(ui, tr!("Débit"), &mut self.opts.mp3_kbps, &[(128, "128"), (192, "192"), (320, "320 kbit/s")]);
             }
             Target::Mp4 => {
-                section(ui, "Options", &p);
-                chips(ui, "Taille", &mut self.opts.mp4_height, &[(0, "native"), (1080, "1080p"), (720, "720p"), (480, "480p")]);
-                chips(ui, "Qualité", &mut self.opts.mp4_kbps, &[(2500, "légère"), (6000, "bonne"), (12000, "haute")]);
+                section(ui, tr!("Options"), &p);
+                chips(ui, tr!("Taille"), &mut self.opts.mp4_height, &[(0, tr!("native")), (1080, "1080p"), (720, "720p"), (480, "480p")]);
+                chips(ui, tr!("Qualité"), &mut self.opts.mp4_kbps, &[(2500, tr!("légère")), (6000, tr!("bonne")), (12000, tr!("haute"))]);
             }
             Target::Pdf if kind == Kind::Image => {
-                section(ui, "Options", &p);
+                section(ui, tr!("Options"), &p);
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.opts.pdf_scan, false, "Couleur");
-                    ui.selectable_value(&mut self.opts.pdf_scan, true, "Document scanné");
+                    ui.selectable_value(&mut self.opts.pdf_scan, false, tr!("Couleur"));
+                    ui.selectable_value(&mut self.opts.pdf_scan, true, tr!("Document scanné"));
                 });
                 ui.label(
                     RichText::new(if self.opts.pdf_scan {
-                        "Fond blanchi, ombres retirées, texte renforcé (noir et blanc) : idéal pour une photo de papier officiel."
+                        tr!("Fond blanchi, ombres retirées, texte renforcé (noir et blanc) : idéal pour une photo de papier officiel.")
                     } else {
-                        "Image telle quelle, centrée sur une page A4 avec 1 cm de marge."
+                        tr!("Image telle quelle, centrée sur une page A4 avec 1 cm de marge.")
                     })
                     .size(12.0)
                     .color(p.muted),
                 );
             }
             Target::Gif if kind == Kind::Video => {
-                section(ui, "Options", &p);
-                chips(ui, "Taille max", &mut self.opts.gif_width, &[(320, "320"), (480, "480"), (720, "720 px")]);
+                section(ui, tr!("Options"), &p);
+                chips(ui, tr!("Taille max"), &mut self.opts.gif_width, &[(320, "320"), (480, "480"), (720, "720 px")]);
                 let mut fps = self.opts.gif_fps as u32;
-                chips(ui, "Images/s", &mut fps, &[(10, "10"), (12, "12"), (15, "15"), (24, "24")]);
+                chips(ui, tr!("Images/s"), &mut fps, &[(10, "10"), (12, "12"), (15, "15"), (24, "24")]);
                 self.opts.gif_fps = fps as f64;
             }
             _ => has_opts = false,
         }
         if matches!(kind, Kind::Audio | Kind::Video) && matches!(tg, Target::Mp3 | Target::Wav | Target::Gif | Target::Mp4) {
             if !has_opts {
-                section(ui, "Plage", &p);
+                section(ui, tr!("Plage"), &p);
             }
             let txt = match (range, tg) {
-                (Some((a, b)), _) => format!("Sélection : {} → {}", hms(a), hms(b)),
-                (None, Target::Gif) => "5 s à partir de la position actuelle (réglez la sélection pour choisir)".into(),
-                (None, _) => "Fichier entier (réglez la sélection pour un extrait)".into(),
+                (Some((a, b)), _) => tr!("Sélection : {a} → {b}", a = hms(a), b = hms(b)),
+                (None, Target::Gif) => tr!("5 s à partir de la position actuelle (réglez la sélection pour choisir)").into(),
+                (None, _) => tr!("Fichier entier (réglez la sélection pour un extrait)").into(),
             };
             ui.add_space(4.0);
             ui.label(RichText::new(txt).size(12.0).color(p.muted));
         }
         if kind == Kind::Pdf {
-            ui.label(RichText::new("Les pages sont rendues à ~200 ppp dans un dossier à côté du PDF.").size(12.0).color(p.muted));
+            ui.label(RichText::new(tr!("Les pages sont rendues à ~200 ppp dans un dossier à côté du PDF.")).size(12.0).color(p.muted));
         }
         if same.len() > 1 {
             ui.add_space(6.0);
             if tg == Target::Pdf && kind == Kind::Image {
-                ui.checkbox(&mut self.batch, format!("Prendre les {} images ouvertes", same.len()));
+                ui.checkbox(&mut self.batch, tr!("Prendre les {c} images ouvertes", c = same.len()));
                 if self.batch {
-                    ui.checkbox(&mut self.opts.pdf_merge, "Dans un seul PDF (une page par image, ordre des onglets)");
+                    ui.checkbox(&mut self.opts.pdf_merge, tr!("Dans un seul PDF (une page par image, ordre des onglets)"));
                 }
             } else {
-                ui.checkbox(&mut self.batch, format!("Appliquer aux {} onglets « {} »", same.len(), kind::label(kind).to_lowercase()));
+                ui.checkbox(&mut self.batch, tr!("Appliquer aux {c} onglets « {k} »", c = same.len(), k = kind::label(kind).to_lowercase()));
             }
         }
         ui.add_space(12.0);
         let busy = self.job.is_some();
         if let Some(j) = &self.job {
             let f = f32::from_bits(j.progress.load(Ordering::Relaxed));
-            ui.add(egui::ProgressBar::new(f).fill(p.accent).text(format!("{} {:.0} %", j.label, f * 100.0)));
+            ui.add(egui::ProgressBar::new(f).fill(p.accent).text(format!("{} {}", j.label, tr!("{p} %", p = format!("{:.0}", f * 100.0)))));
             ui.add_space(6.0);
         }
         ui.add_enabled_ui(!busy, |ui| {
-            if icons::wide(ui, Icon::Convert, &format!("Convertir en {}", tg.label()), "", w, Some((p.accent, p.on_accent)), &p).clicked() {
+            if icons::wide(ui, Icon::Convert, &tr!("Convertir en {f}", f = tg.label()), "", w, Some((p.accent, p.on_accent)), &p).clicked() {
                 self.start_convert(tg, if self.batch { same } else { vec![self.active] });
             }
         });
         ui.add_space(4.0);
-        ui.label(RichText::new("Enregistré à côté de l'original, sans l'écraser.").size(12.0).color(p.muted));
+        ui.label(RichText::new(tr!("Enregistré à côté de l'original, sans l'écraser.")).size(12.0).color(p.muted));
         self.results(ui);
     }
 
@@ -994,7 +1014,7 @@ impl App {
         }
         let p = self.pal;
         let w = ui.available_width();
-        section(ui, "Résultat", &p);
+        section(ui, tr!("Résultat"), &p);
         let outs = self.last_out.clone();
         for o in outs.iter().take(6) {
             let name = o.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1003,7 +1023,7 @@ impl App {
             icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(16.0)), Icon::Drag, p.add);
             let g = socle::ui::trunc(ui, &name, FontId::proportional(13.0), p.text, w - 44.0);
             ui.painter().galley(pos2(rect.left() + 32.0, rect.center().y - g.size().y / 2.0), g, p.text);
-            let r = r.on_hover_text("Glissez vers l'Explorateur, Discord, un mail… — clic : ouvrir ici");
+            let r = r.on_hover_text(tr!("Glissez vers l'Explorateur, Discord, un mail… — clic : ouvrir ici"));
             if r.drag_started() {
                 self.drag_out = Some(outs.clone());
             } else if r.clicked() && o.is_file() && kind::supported(o) {
@@ -1013,7 +1033,7 @@ impl App {
             }
             ui.add_space(4.0);
         }
-        if icons::wide(ui, Icon::Folder, "Afficher dans l'Explorateur", "", w, None, &p).clicked() {
+        if icons::wide(ui, Icon::Folder, tr!("Afficher dans l'Explorateur"), "", w, None, &p).clicked() {
             let _ = std::process::Command::new("explorer").arg(format!("/select,{}", outs[0].display())).spawn();
         }
     }
@@ -1023,55 +1043,55 @@ impl App {
         let w = ui.available_width();
         let Some(t) = self.tabs.get(self.active) else { return };
         let mut rows: Vec<(String, String)> = vec![
-            ("Nom".into(), t.name()),
-            ("Dossier".into(), t.path.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default()),
-            ("Type".into(), format!("{} (.{})", kind::label(t.kind), kind::ext(&t.path))),
-            ("Taille".into(), format!("{} ({} octets)", human_size(t.size), t.size)),
+            (tr!("Nom").into(), t.name()),
+            (tr!("Dossier").into(), t.path.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default()),
+            (tr!("Type").into(), format!("{} (.{})", kind::label(t.kind), kind::ext(&t.path))),
+            (tr!("Taille").into(), format!("{} ({})", human_size(t.size), tr!("{n} octet|{n} octets", n = t.size))),
         ];
         if let Some(m) = t.modified {
             if let Ok(d) = m.duration_since(std::time::UNIX_EPOCH) {
-                rows.push(("Modifié".into(), fmt_date(d.as_secs() as i64)));
+                rows.push((tr!("Modifié").into(), fmt_date(d.as_secs() as i64)));
             }
         }
         match &t.view {
             View::Image(v) => {
-                rows.push(("Dimensions".into(), format!("{} × {} px", v.orig.0, v.orig.1)));
-                rows.push(("Mégapixels".into(), format!("{:.1}", (v.orig.0 * v.orig.1) as f64 / 1e6)));
+                rows.push((tr!("Dimensions").into(), format!("{} × {} px", v.orig.0, v.orig.1)));
+                rows.push((tr!("Mégapixels").into(), format!("{:.1}", (v.orig.0 * v.orig.1) as f64 / 1e6)));
                 if v.frames > 1 {
-                    rows.push(("Animation".into(), format!("{} images", v.frames)));
+                    rows.push((tr!("Animation").into(), tr!("{n} image|{n} images", n = v.frames)));
                 }
             }
             View::Pdf(v) => {
-                rows.push(("Pages".into(), v.pages.to_string()));
+                rows.push((tr!("Pages").into(), v.pages.to_string()));
                 if let Some((w, h)) = v.sizes.first() {
-                    rows.push(("Format".into(), format!("{:.0} × {:.0} mm", w / 72.0 * 25.4, h / 72.0 * 25.4)));
+                    rows.push((tr!("Format").into(), format!("{:.0} × {:.0} mm", w / 72.0 * 25.4, h / 72.0 * 25.4)));
                 }
-                rows.push(("Rendu".into(), "Windows.Data.Pdf".into()));
+                rows.push((tr!("Rendu").into(), "Windows.Data.Pdf".into()));
             }
             View::DocxLoading(_) => {}
             View::Docx(b) => {
-                rows.push(("Paragraphes".into(), b.iter().filter(|x| matches!(x, Block::Para { .. })).count().to_string()));
-                rows.push(("Tableaux".into(), b.iter().filter(|x| matches!(x, Block::Table(_))).count().to_string()));
-                rows.push(("Mots".into(), docx::word_count(b).to_string()));
+                rows.push((tr!("Paragraphes").into(), b.iter().filter(|x| matches!(x, Block::Para { .. })).count().to_string()));
+                rows.push((tr!("Tableaux").into(), b.iter().filter(|x| matches!(x, Block::Table(_))).count().to_string()));
+                rows.push((tr!("Mots").into(), docx::word_count(b).to_string()));
             }
             View::Text(v) => {
-                rows.push(("Lignes".into(), v.text.lines().count().to_string()));
-                rows.push(("Caractères".into(), v.text.chars().count().to_string()));
-                rows.push(("Encodage".into(), if v.lossy { "non UTF-8".into() } else { "UTF-8".into() }));
+                rows.push((tr!("Lignes").into(), v.text.lines().count().to_string()));
+                rows.push((tr!("Caractères").into(), v.text.chars().count().to_string()));
+                rows.push((tr!("Encodage").into(), if v.lossy { tr!("non UTF-8").into() } else { "UTF-8".into() }));
             }
             View::Media(m) => {
                 if let Some(pl) = &m.p {
-                    rows.push(("Durée".into(), hms(pl.duration)));
+                    rows.push((tr!("Durée").into(), hms(pl.duration)));
                     if pl.has_video {
-                        rows.push(("Définition".into(), format!("{} × {}", pl.size.0, pl.size.1)));
+                        rows.push((tr!("Définition").into(), format!("{} × {}", pl.size.0, pl.size.1)));
                     }
                     if pl.duration > 0.0 {
-                        rows.push(("Débit moyen".into(), format!("{:.0} kbit/s", t.size as f64 * 8.0 / pl.duration / 1000.0)));
+                        rows.push((tr!("Débit moyen").into(), format!("{:.0} kbit/s", t.size as f64 * 8.0 / pl.duration / 1000.0)));
                     }
                 }
-                rows.push(("Décodage".into(), "Media Foundation".into()));
+                rows.push((tr!("Décodage").into(), "Media Foundation".into()));
             }
-            View::Error(e) => rows.push(("Erreur".into(), e.clone())),
+            View::Error(e) => rows.push((tr!("Erreur").into(), e.clone())),
         }
         ui.add_space(6.0);
         for (k, v) in rows {
@@ -1081,12 +1101,12 @@ impl App {
         }
         ui.add_space(6.0);
         let path = t.path.clone();
-        if icons::wide(ui, Icon::Copy, "Copier le chemin", "", w, None, &p).clicked() {
+        if icons::wide(ui, Icon::Copy, tr!("Copier le chemin"), "", w, None, &p).clicked() {
             ui.ctx().copy_text(path.to_string_lossy().into_owned());
-            self.say("Chemin copié", false);
+            self.say(tr!("Chemin copié"), false);
         }
         ui.add_space(4.0);
-        if icons::wide(ui, Icon::Folder, "Afficher dans l'Explorateur", "", w, None, &p).clicked() {
+        if icons::wide(ui, Icon::Folder, tr!("Afficher dans l'Explorateur"), "", w, None, &p).clicked() {
             let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
         }
     }
@@ -1103,7 +1123,7 @@ fn draw_image(ui: &mut Ui, v: &mut ImgV, p: &Palette) {
     }
     if v.orig.0 == 0 {
         let r = ui.available_rect_before_wrap();
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, "Chargement…", FontId::proportional(15.0), p.muted);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, tr!("Chargement…"), FontId::proportional(15.0), p.muted);
         return;
     }
     if v.dirty || v.tex.is_none() {
@@ -1196,7 +1216,7 @@ fn draw_image(ui: &mut Ui, v: &mut ImgV, p: &Palette) {
                 }
             } else {
                 painter.rect_filled(Rect::from_center_size(img_rect.center(), vec2(260.0, 40.0)), CornerRadius::same(20), Color32::from_black_alpha(150));
-                painter.text(img_rect.center(), Align2::CENTER_CENTER, "Tracez le cadre à garder", FontId::proportional(15.0), Color32::WHITE);
+                painter.text(img_rect.center(), Align2::CENTER_CENTER, tr!("Tracez le cadre à garder"), FontId::proportional(15.0), Color32::WHITE);
             }
         } else if resp.double_clicked() {
             v.zoom = if v.zoom.is_some() { None } else { Some(1.0) };
@@ -1280,7 +1300,7 @@ fn draw_docx(ui: &mut Ui, blocks: &[Block], p: &Palette) {
                                         ui.add_space(8.0);
                                     }
                                     None => {
-                                        ui.label(RichText::new("[image dans un format non pris en charge]").italics().color(p.muted));
+                                        ui.label(RichText::new(tr!("[image dans un format non pris en charge]")).italics().color(p.muted));
                                     }
                                 }
                             }
@@ -1315,7 +1335,7 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
         }
     }
     if v.pages == 0 {
-        ui.centered_and_justified(|ui| ui.label(RichText::new("Ouverture du PDF…").color(p.muted)));
+        ui.centered_and_justified(|ui| ui.label(RichText::new(tr!("Ouverture du PDF…")).color(p.muted)));
         return;
     }
     // Recherche dans le texte (Ctrl+F)
@@ -1345,7 +1365,7 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
                 if let Some(t) = v.texts.as_ref().filter(|_| !v.sac.is_built()) {
                     v.sac.index(&t.join("\n"), hist);
                 }
-                let ar = v.sac.field(ui, p, egui::Id::unique("pdf_find"), &mut v.find, "Rechercher dans le PDF", 260.0, hist);
+                let ar = v.sac.field(ui, p, egui::Id::unique("pdf_find"), &mut v.find, tr!("Rechercher dans le PDF"), 260.0, hist);
                 let r = ar.response.clone();
                 if v.focus_find {
                     r.request_focus();
@@ -1362,16 +1382,16 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
                     v.focus_find = true;
                 }
                 let status = match (&v.texts, hits.is_empty()) {
-                    (None, _) => "extraction du texte…".to_string(),
-                    (Some(t), _) if t.iter().all(|s| s.trim().is_empty()) => "pas de texte (PDF scanné)".into(),
-                    (_, true) if !v.find.trim().is_empty() => "aucun résultat".into(),
+                    (None, _) => tr!("extraction du texte…").to_string(),
+                    (Some(t), _) if t.iter().all(|s| s.trim().is_empty()) => tr!("pas de texte (PDF scanné)").into(),
+                    (_, true) if !v.find.trim().is_empty() => tr!("aucun résultat").into(),
                     (_, true) => String::new(),
-                    (_, false) => format!("page {} · {} / {} pages · {} occurrences", hits[v.find_hit].0 + 1, v.find_hit + 1, hits.len(), hits.iter().map(|h| h.1).sum::<usize>()),
+                    (_, false) => format!("{} · {}", tr!("page {p} · {i} / {t} pages", p = hits[v.find_hit].0 + 1, i = v.find_hit + 1, t = hits.len()), tr!("{n} occurrence|{n} occurrences", n = hits.iter().map(|h| h.1).sum::<usize>())),
                 };
-                if icons::button(ui, Icon::StepBack, 28.0, lk, "Page précédente avec le mot").clicked() {
+                if icons::button(ui, Icon::StepBack, 28.0, lk, tr!("Page précédente avec le mot")).clicked() {
                     go = -1;
                 }
-                if icons::button(ui, Icon::StepFwd, 28.0, lk, "Page suivante avec le mot (Entrée)").clicked() {
+                if icons::button(ui, Icon::StepFwd, 28.0, lk, tr!("Page suivante avec le mot (Entrée)")).clicked() {
                     go = 1;
                 }
                 ui.label(RichText::new(status).size(12.0).color(p.muted));
@@ -1382,7 +1402,7 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
                     v.scroll_to = Some(hits[v.find_hit].0);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if icons::button(ui, Icon::Close, 28.0, lk, "Fermer (Échap)").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if icons::button(ui, Icon::Close, 28.0, lk, tr!("Fermer (Échap)")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         v.find_open = false;
                     }
                 });
@@ -1436,7 +1456,7 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
                             }
                         }
                         None => {
-                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, format!("page {}", i + 1), FontId::proportional(14.0), Color32::GRAY);
+                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr!("page {p}", p = i + 1), FontId::proportional(14.0), Color32::GRAY);
                             if !v.pending.contains(&(i, want)) {
                                 v.pending.insert((i, want));
                                 let _ = v.w.req.send((i, want));
@@ -1458,25 +1478,25 @@ fn draw_pdf(ui: &mut Ui, v: &mut PdfV, p: &Palette, hist: &mut socle::autocomple
     ui.scope_builder(UiBuilder::new().max_rect(pill.shrink2(vec2(8.0, 6.0))).layout(Layout::left_to_right(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let lk = Look { fg: p.text, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: true };
-        if icons::button(ui, Icon::StepBack, 32.0, lk, "Page précédente (←)").clicked() {
+        if icons::button(ui, Icon::StepBack, 32.0, lk, tr!("Page précédente (←)")).clicked() {
             v.scroll_to = Some(v.page.saturating_sub(1));
         }
         let (r, _) = ui.allocate_exact_size(vec2(62.0, 32.0), Sense::hover());
         ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{} / {}", v.page + 1, v.pages), FontId::monospace(12.5), p.text);
-        if icons::button(ui, Icon::StepFwd, 32.0, lk, "Page suivante (→)").clicked() {
+        if icons::button(ui, Icon::StepFwd, 32.0, lk, tr!("Page suivante (→)")).clicked() {
             v.scroll_to = Some((v.page + 1).min(v.pages - 1));
         }
         let (sr, _) = ui.allocate_exact_size(vec2(9.0, 24.0), Sense::hover());
         ui.painter().line_segment([sr.center_top(), sr.center_bottom()], Stroke::new(1.0, p.border));
-        if ui.add(egui::Button::new(RichText::new("−").size(16.0)).frame(false).min_size(vec2(26.0, 30.0))).on_hover_text("Zoom −").clicked() {
+        if ui.add(egui::Button::new(RichText::new("−").size(16.0)).frame(false).min_size(vec2(26.0, 30.0))).on_hover_text(tr!("Zoom −")).clicked() {
             v.zoom = (v.zoom / 1.2).max(0.3);
         }
         let (r, resp) = ui.allocate_exact_size(vec2(44.0, 32.0), Sense::click());
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{:.0} %", v.zoom * 100.0), FontId::monospace(12.0), p.text);
-        if resp.on_hover_text("Clic : largeur").clicked() {
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, tr!("{p} %", p = format!("{:.0}", v.zoom * 100.0)), FontId::monospace(12.0), p.text);
+        if resp.on_hover_text(tr!("Clic : largeur")).clicked() {
             v.zoom = 1.0;
         }
-        if ui.add(egui::Button::new(RichText::new("+").size(16.0)).frame(false).min_size(vec2(26.0, 30.0))).on_hover_text("Zoom +").clicked() {
+        if ui.add(egui::Button::new(RichText::new("+").size(16.0)).frame(false).min_size(vec2(26.0, 30.0))).on_hover_text(tr!("Zoom +")).clicked() {
             v.zoom = (v.zoom * 1.2).min(4.0);
         }
     });
@@ -1515,7 +1535,7 @@ fn subs_find_bar(ctx: &egui::Context, m: &mut MedV, p: &Palette, hist: &mut socl
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    let ar = m.sac.field(ui, p, egui::Id::unique("subs_find_field"), &mut m.sfind, "Chercher une phrase dite…", 280.0, hist);
+                    let ar = m.sac.field(ui, p, egui::Id::unique("subs_find_field"), &mut m.sfind, tr!("Chercher une phrase dite…"), 280.0, hist);
                     if m.sfind_focus {
                         ar.response.request_focus();
                         m.sfind_focus = false;
@@ -1528,16 +1548,16 @@ fn subs_find_bar(ctx: &egui::Context, m: &mut MedV, p: &Palette, hist: &mut socl
                         close = true;
                     }
                     let n = m.sfind_hits.len();
-                    let label = if m.sfind.trim().is_empty() { String::new() } else if n == 0 { "aucune réplique".into() } else { format!("{n} réplique{}", if n > 1 { "s" } else { "" }) };
+                    let label = if m.sfind.trim().is_empty() { String::new() } else if n == 0 { tr!("aucune réplique").into() } else { tr!("{n} réplique|{n} répliques", n = n) };
                     ui.label(RichText::new(label).size(12.0).color(if n == 0 && !m.sfind.trim().is_empty() { p.del } else { p.muted }));
                     let lk = Look { fg: p.text, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: false };
-                    if icons::button(ui, Icon::StepBack, 28.0, lk, "Réplique précédente (Maj+Entrée)").clicked() {
+                    if icons::button(ui, Icon::StepBack, 28.0, lk, tr!("Réplique précédente (Maj+Entrée)")).clicked() {
                         go = -1;
                     }
-                    if icons::button(ui, Icon::StepFwd, 28.0, lk, "Réplique suivante (Entrée)").clicked() {
+                    if icons::button(ui, Icon::StepFwd, 28.0, lk, tr!("Réplique suivante (Entrée)")).clicked() {
                         go = 1;
                     }
-                    if icons::button(ui, Icon::Close, 28.0, lk, "Fermer (Échap)").clicked() {
+                    if icons::button(ui, Icon::Close, 28.0, lk, tr!("Fermer (Échap)")).clicked() {
                         close = true;
                     }
                 });
@@ -1562,7 +1582,7 @@ fn subs_find_bar(ctx: &egui::Context, m: &mut MedV, p: &Palette, hist: &mut socl
 fn draw_media(ui: &mut Ui, m: &mut MedV, kind: Kind, sel: &mut (Option<f64>, Option<f64>), p: &Palette, controls: bool, dark: bool) -> MediaAct {
     m.vrect = None;
     if let Some(e) = &m.err {
-        ui.centered_and_justified(|ui| ui.label(RichText::new(format!("Lecture impossible : {e}")).color(p.del)));
+        ui.centered_and_justified(|ui| ui.label(RichText::new(tr!("Lecture impossible : {e}", e = e)).color(p.del)));
         return MediaAct::None;
     }
     if m.p.is_none() {
@@ -1572,9 +1592,9 @@ fn draw_media(ui: &mut Ui, m: &mut MedV, kind: Kind, sel: &mut (Option<f64>, Opt
     let narrow = full.width() < 640.0;
     let mut act;
     // Repères de la frise : points forts (L2) et phrases trouvées dans les sous-titres (L1)
-    let mut marks: Vec<Mark> = m.moments.iter().flatten().map(|x| (x.t, p.live, format!("Point fort à {} · +{:.0} dB   (N suivant · E exporter ±10 s)", hms(x.t), x.gain))).collect();
+    let mut marks: Vec<Mark> = m.moments.iter().flatten().map(|x| (x.t, p.live, tr!("Point fort à {t} · +{g} dB   (N suivant · E exporter ±10 s)", t = hms(x.t), g = format!("{:.0}", x.gain)))).collect();
     if m.sfind_open {
-        marks.extend(m.sfind_hits.iter().map(|t| (*t + m.sub_offset, p.accent, format!("« {} » à {}", m.sfind.trim(), hms(*t + m.sub_offset)))));
+        marks.extend(m.sfind_hits.iter().map(|t| (*t + m.sub_offset, p.accent, tr!("« {q} » à {t}", q = m.sfind.trim(), t = hms(*t + m.sub_offset)))));
     }
     // Boucle sur la sélection
     if let (Some(pl), true) = (m.p.as_mut(), m.loop_sel) {
@@ -1603,7 +1623,7 @@ fn draw_media(ui: &mut Ui, m: &mut MedV, kind: Kind, sel: &mut (Option<f64>, Opt
             m.vrect = Some(rect);
         }
         if m.frame.is_none() && !pl.hw_render {
-            ui.painter().text(area.center(), Align2::CENTER_CENTER, "Chargement…", FontId::proportional(16.0), fg);
+            ui.painter().text(area.center(), Align2::CENTER_CENTER, tr!("Chargement…"), FontId::proportional(16.0), fg);
         }
         // Sous-titres (zone découpée de la vidéo en affichage direct pour rester visible)
         m.sub_rect = None;
@@ -1677,7 +1697,7 @@ fn draw_media(ui: &mut Ui, m: &mut MedV, kind: Kind, sel: &mut (Option<f64>, Opt
         ui.painter().text(
             tip.left_center(),
             Align2::LEFT_CENTER,
-            "Glissez les poignées pour couper · I / O : début / fin ici · X : tout garder · Espace : lecture",
+            tr!("Glissez les poignées pour couper · I / O : début / fin ici · X : tout garder · Espace : lecture"),
             FontId::proportional(12.0),
             p.muted,
         );
@@ -1709,7 +1729,7 @@ fn time_row(ui: &mut Ui, r: Rect, pl: &mut Player, sel: &mut (Option<f64>, Optio
         }
         // Export rapide à droite
         let right = Rect::from_min_max(pos2(pill.right() + 10.0, r.min.y), r.max);
-        let label = if kind == Kind::Video { "Couper" } else { "Extraire" };
+        let label = if kind == Kind::Video { tr!("Couper") } else { tr!("Extraire") };
         let bw = 104.0;
         if right.width() > bw + 40.0 {
             let br = Rect::from_min_size(pos2(right.left(), r.center().y - 14.0), vec2(bw, 28.0));
@@ -1717,7 +1737,7 @@ fn time_row(ui: &mut Ui, r: Rect, pl: &mut Player, sel: &mut (Option<f64>, Optio
             ui.painter().rect_filled(br, CornerRadius::same(14), if resp.hovered() { GOLD } else { GOLD.gamma_multiply(0.85) });
             icons::paint(ui.painter(), Rect::from_center_size(pos2(br.left() + 18.0, br.center().y), Vec2::splat(15.0)), Icon::Scissors, BAR);
             ui.painter().text(pos2(br.left() + 32.0, br.center().y), Align2::LEFT_CENTER, label, FontId::new(13.0, FontFamily::Name("bold".into())), BAR);
-            if resp.on_hover_text("Exporter la sélection (sans réencodage)").clicked() {
+            if resp.on_hover_text(tr!("Exporter la sélection (sans réencodage)")).clicked() {
                 act = MediaAct::Cut(false);
             }
             let xr = Rect::from_min_size(pos2(br.right() + 6.0, br.top()), vec2(28.0, 28.0));
@@ -1726,7 +1746,7 @@ fn time_row(ui: &mut Ui, r: Rect, pl: &mut Player, sel: &mut (Option<f64>, Optio
                 ui.painter().circle_filled(xr.center(), 14.0, Color32::from_white_alpha(26));
             }
             icons::paint(ui.painter(), Rect::from_center_size(xr.center(), Vec2::splat(12.0)), Icon::Close, if dark { MUTED_DARK } else { Color32::GRAY });
-            if xresp.on_hover_text("Tout garder (X)").clicked() {
+            if xresp.on_hover_text(tr!("Tout garder (X)")).clicked() {
                 *sel = (None, None);
             }
         }
@@ -1791,7 +1811,7 @@ fn trim_strip(ui: &mut Ui, r: Rect, pl: &mut Player, sel: &mut (Option<f64>, Opt
             }
         }
         Strip::Wave(None) => {
-            painter.text(inner.center(), Align2::CENTER_CENTER, "Analyse de la forme d'onde…", FontId::proportional(13.0), p.muted);
+            painter.text(inner.center(), Align2::CENTER_CENTER, tr!("Analyse de la forme d'onde…"), FontId::proportional(13.0), p.muted);
         }
     }
     // Zones hors sélection assombries
@@ -1905,21 +1925,21 @@ fn transport(ui: &mut Ui, r: Rect, pl: &mut Player, loop_sel: &mut bool, kind: K
     let center = Rect::from_center_size(r.center(), vec2(cw, 52.0));
     ui.scope_builder(UiBuilder::new().max_rect(center).layout(Layout::left_to_right(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if icons::button(ui, Icon::Back5, 40.0, look, "−5 s (←)").clicked() {
+        if icons::button(ui, Icon::Back5, 40.0, look, tr!("−5 s (←)")).clicked() {
             pl.seek(pl.time() - 5.0);
         }
-        if video && icons::button(ui, Icon::StepBack, 40.0, look, "Image précédente ( , )").clicked() {
+        if video && icons::button(ui, Icon::StepBack, 40.0, look, tr!("Image précédente ( , )")).clicked() {
             pl.step(false);
         }
         let play = Look { fg: p.on_accent, bg: p.accent, hover: p.accent.gamma_multiply(0.85), round: true };
         let pi = if pl.playing() { Icon::Pause } else { Icon::Play };
-        if icons::button(ui, pi, 52.0, play, "Lecture / pause (Espace)").clicked() {
+        if icons::button(ui, pi, 52.0, play, tr!("Lecture / pause (Espace)")).clicked() {
             pl.toggle();
         }
-        if video && icons::button(ui, Icon::StepFwd, 40.0, look, "Image suivante ( . )").clicked() {
+        if video && icons::button(ui, Icon::StepFwd, 40.0, look, tr!("Image suivante ( . )")).clicked() {
             pl.step(true);
         }
-        if icons::button(ui, Icon::Fwd5, 40.0, look, "+5 s (→)").clicked() {
+        if icons::button(ui, Icon::Fwd5, 40.0, look, tr!("+5 s (→)")).clicked() {
             pl.seek(pl.time() + 5.0);
         }
     });
@@ -1928,7 +1948,7 @@ fn transport(ui: &mut Ui, r: Rect, pl: &mut Player, loop_sel: &mut bool, kind: K
     ui.scope_builder(UiBuilder::new().max_rect(left).layout(Layout::left_to_right(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let muted = pl.volume <= 0.001;
-        if icons::button(ui, if muted { Icon::Mute } else { Icon::Volume }, 36.0, look, "Couper le son").clicked() {
+        if icons::button(ui, if muted { Icon::Mute } else { Icon::Volume }, 36.0, look, tr!("Couper le son")).clicked() {
             pl.set_volume(if muted { 1.0 } else { 0.0 });
         }
         if left.width() > 150.0 && !narrow {
@@ -1950,26 +1970,26 @@ fn transport(ui: &mut Ui, r: Rect, pl: &mut Player, loop_sel: &mut bool, kind: K
     ui.scope_builder(UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if video {
-            if icons::button(ui, Icon::Fullscreen, 36.0, look, "Plein écran (F)").clicked() {
+            if icons::button(ui, Icon::Fullscreen, 36.0, look, tr!("Plein écran (F)")).clicked() {
                 ui.ctx().input_mut(|i| i.events.push(egui::Event::Key { key: Key::F11, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }));
             }
-            if icons::button(ui, Icon::Camera, 36.0, look, "Capturer l'image (C)").clicked() {
+            if icons::button(ui, Icon::Camera, 36.0, look, tr!("Capturer l'image (C)")).clicked() {
                 act = Some(MediaAct::Capture);
             }
         }
         if right.width() > 130.0 {
             let ll = Look { fg: if *loop_sel { GOLD } else { fg }, ..look };
-            if icons::button(ui, Icon::Loop, 36.0, ll, if *loop_sel { "Boucle sur la sélection : activée" } else { "Boucle sur la sélection : désactivée" }).clicked() {
+            if icons::button(ui, Icon::Loop, 36.0, ll, if *loop_sel { tr!("Boucle sur la sélection : activée") } else { tr!("Boucle sur la sélection : désactivée") }).clicked() {
                 *loop_sel = !*loop_sel;
             }
         }
         // Vitesse : pilule + menu
-        let label = format!("{}×", pl.rate.to_string().replace('.', ","));
+        let label = format!("{}×", kind::dec(pl.rate.to_string()));
         let (sr, sresp) = ui.allocate_exact_size(vec2(54.0, 30.0), Sense::click());
         let bg = if sresp.hovered() { look.hover } else if dark { Color32::from_rgb(0x1C, 0x2D, 0x48) } else { p.soft };
         ui.painter().rect_filled(sr, CornerRadius::same(15), bg);
         ui.painter().text(sr.center(), Align2::CENTER_CENTER, label, FontId::monospace(12.5), fg);
-        let sresp = sresp.on_hover_text("Vitesse : clic = plus vite, clic droit = moins vite, double-clic = 1×");
+        let sresp = sresp.on_hover_text(tr!("Vitesse : clic pour accélérer, clic droit pour ralentir, double-clic pour 1×"));
         const RATES: [f64; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
         let cur = RATES.iter().position(|v| (pl.rate - v).abs() < 1e-3).unwrap_or(3);
         // Le double-clic d'abord : egui signale aussi un clic sur le même appui.

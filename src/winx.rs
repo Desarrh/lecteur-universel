@@ -14,9 +14,9 @@ pub fn open_dialog() -> Vec<PathBuf> {
     unsafe {
         let Ok(d): Result<IFileOpenDialog> = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) else { return out };
         let _ = d.SetOptions(FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST);
-        let n1 = HSTRING::from("Fichiers pris en charge");
+        let n1 = HSTRING::from(socle::tr!("Fichiers pris en charge"));
         let p1 = HSTRING::from(crate::kind::dialog_pattern());
-        let n2 = HSTRING::from("Tous les fichiers");
+        let n2 = HSTRING::from(socle::tr!("Tous les fichiers"));
         let p2 = HSTRING::from("*.*");
         let specs = [
             COMDLG_FILTERSPEC { pszName: PCWSTR(n1.as_ptr()), pszSpec: PCWSTR(p1.as_ptr()) },
@@ -66,7 +66,7 @@ pub fn register_open_with() -> std::result::Result<usize, String> {
     let cmd = format!("\"{exe}\" \"%1\"");
     let progid = "LecteurUniversel.Fichier";
     let base = format!(r"Software\Classes\{progid}");
-    let mut ok = set_str(HKEY_CURRENT_USER, &base, None, "Fichier (Lecteur universel)");
+    let mut ok = set_str(HKEY_CURRENT_USER, &base, None, socle::tr!("Fichier (Lecteur universel)"));
     ok &= set_str(HKEY_CURRENT_USER, &format!(r"{base}\shell\open\command"), None, &cmd);
     ok &= set_str(HKEY_CURRENT_USER, r"Software\Classes\Applications\lecteur-universel.exe", Some("FriendlyAppName"), "Lecteur universel");
     ok &= set_str(HKEY_CURRENT_USER, r"Software\Classes\Applications\lecteur-universel.exe\shell\open\command", None, &cmd);
@@ -78,5 +78,5 @@ pub fn register_open_with() -> std::result::Result<usize, String> {
         n += 1;
     }
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
-    if ok { Ok(n) } else { Err("écriture dans le registre refusée".into()) }
+    if ok { Ok(n) } else { Err(socle::tr!("écriture dans le registre refusée").into()) }
 }

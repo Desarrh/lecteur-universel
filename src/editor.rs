@@ -1,6 +1,7 @@
 //! Éditeur de texte / code : recherche et remplacement, aller à la ligne,
 //! numéros de ligne alignés sur les lignes affichées, aperçu Markdown.
 
+use socle::tr;
 use crate::icons::{self, Icon, Look};
 use crate::theme::Palette;
 use egui::text::{CCursor, CCursorRange, LayoutJob};
@@ -201,11 +202,11 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
             ui.spacing_mut().item_spacing.x = 6.0;
             let lk = Look { fg: p.text, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: false };
             if !st.find_open {
-                if ui.add(egui::Button::new(RichText::new("Rechercher   Ctrl+F").size(12.5))).clicked() {
+                if ui.add(egui::Button::new(RichText::new(tr!("Rechercher   Ctrl+F")).size(12.5))).clicked() {
                     st.find_open = true;
                     st.focus_find = true;
                 }
-                if !read_only && ui.add(egui::Button::new(RichText::new("Remplacer   Ctrl+H").size(12.5))).clicked() {
+                if !read_only && ui.add(egui::Button::new(RichText::new(tr!("Remplacer   Ctrl+H")).size(12.5))).clicked() {
                     st.find_open = true;
                     st.replace_open = true;
                     st.focus_find = true;
@@ -213,7 +214,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
             } else {
                 st.sac.index(text, hist);
                 let fid = egui::Id::unique("find_field");
-                let ar = st.sac.field(ui, p, fid, &mut st.find, "Rechercher", 240.0, hist);
+                let ar = st.sac.field(ui, p, fid, &mut st.find, tr!("Rechercher"), 240.0, hist);
                 let r = ar.response.clone();
                 if st.focus_find {
                     r.request_focus();
@@ -233,13 +234,13 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                 }
                 let enter = ar.submitted.is_some();
                 let shift = ui.input(|i| i.modifiers.shift);
-                let count = if st.find.is_empty() { String::new() } else if hits.is_empty() { "aucun résultat".into() } else { format!("{} / {}", st.hit + 1, hits.len()) };
+                let count = if st.find.is_empty() { String::new() } else if hits.is_empty() { tr!("aucun résultat").into() } else { format!("{} / {}", st.hit + 1, hits.len()) };
                 ui.label(RichText::new(count).size(12.0).color(if hits.is_empty() && !st.find.is_empty() { p.del } else { p.muted }));
                 let mut go: i32 = 0;
-                if icons::button(ui, Icon::StepBack, 28.0, lk, "Précédent (Maj+Entrée)").clicked() {
+                if icons::button(ui, Icon::StepBack, 28.0, lk, tr!("Précédent (Maj+Entrée)")).clicked() {
                     go = -1;
                 }
-                if icons::button(ui, Icon::StepFwd, 28.0, lk, "Suivant (Entrée)").clicked() {
+                if icons::button(ui, Icon::StepFwd, 28.0, lk, tr!("Suivant (Entrée)")).clicked() {
                     go = 1;
                 }
                 if enter {
@@ -250,33 +251,33 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                     st.hit = (st.hit as i64 + go as i64).rem_euclid(hits.len() as i64) as usize;
                     st.jump = Some(hits[st.hit]);
                 }
-                if ui.add(egui::Button::new(RichText::new("Aa").size(12.5).strong()).selected(st.case)).on_hover_text("Respecter la casse").clicked() {
+                if ui.add(egui::Button::new(RichText::new("Aa").size(12.5).strong()).selected(st.case)).on_hover_text(tr!("Respecter la casse")).clicked() {
                     st.case = !st.case;
                 }
-                if !read_only && ui.add(egui::Button::new(RichText::new("Remplacer").size(12.5)).selected(st.replace_open)).clicked() {
+                if !read_only && ui.add(egui::Button::new(RichText::new(tr!("Remplacer")).size(12.5)).selected(st.replace_open)).clicked() {
                     st.replace_open = !st.replace_open;
                 }
-                if icons::button(ui, Icon::Close, 28.0, lk, "Fermer (Échap)").clicked() {
+                if icons::button(ui, Icon::Close, 28.0, lk, tr!("Fermer (Échap)")).clicked() {
                     st.find_open = false;
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if is_md {
-                    let lab = if st.preview { "Éditer   Ctrl+E" } else { "Aperçu   Ctrl+E" };
+                    let lab = if st.preview { tr!("Éditer   Ctrl+E") } else { tr!("Aperçu   Ctrl+E") };
                     if ui.add(egui::Button::new(RichText::new(lab).size(12.5)).selected(st.preview)).clicked() {
                         st.preview = !st.preview;
                     }
                 }
-                if ui.add(egui::Button::new(RichText::new("Retour à la ligne").size(12.5)).selected(*wrap)).clicked() {
+                if ui.add(egui::Button::new(RichText::new(tr!("Retour à la ligne")).size(12.5)).selected(*wrap)).clicked() {
                     *wrap = !*wrap;
                 }
                 if st.goto_open {
-                    let r = ui.add(egui::TextEdit::singleline(&mut st.goto).hint_text("n°").desired_width(60.0).id(egui::Id::unique("goto_field")));
+                    let r = ui.add(egui::TextEdit::singleline(&mut st.goto).hint_text(tr!("n°")).desired_width(60.0).id(egui::Id::unique("goto_field")));
                     if st.focus_goto {
                         r.request_focus();
                         st.focus_goto = false;
                     }
-                    ui.label(RichText::new("Aller à la ligne").size(12.5).color(p.muted));
+                    ui.label(RichText::new(tr!("Aller à la ligne")).size(12.5).color(p.muted));
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         if let Ok(n) = st.goto.trim().parse::<usize>() {
                             let c = line_start(text, n);
@@ -285,7 +286,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                         }
                         st.goto_open = false;
                     }
-                } else if ui.add(egui::Button::new(RichText::new("Ligne…   Ctrl+G").size(12.5))).clicked() {
+                } else if ui.add(egui::Button::new(RichText::new(tr!("Ligne…   Ctrl+G")).size(12.5))).clicked() {
                     st.goto_open = true;
                     st.focus_goto = true;
                 }
@@ -294,8 +295,8 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
         if st.find_open && st.replace_open && !read_only {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                ui.add(egui::TextEdit::singleline(&mut st.repl).hint_text("Remplacer par").desired_width(240.0));
-                if ui.add_enabled(!hits.is_empty(), egui::Button::new(RichText::new("Remplacer").size(12.5))).clicked() {
+                ui.add(egui::TextEdit::singleline(&mut st.repl).hint_text(tr!("Remplacer par")).desired_width(240.0));
+                if ui.add_enabled(!hits.is_empty(), egui::Button::new(RichText::new(tr!("Remplacer")).size(12.5))).clicked() {
                     let (a, b) = hits[st.hit];
                     let (ba, bb) = (byte_of(text, a), byte_of(text, b));
                     text.replace_range(ba..bb, &st.repl);
@@ -304,7 +305,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                         st.jump = Some(*h);
                     }
                 }
-                if ui.add_enabled(!hits.is_empty(), egui::Button::new(RichText::new(format!("Tout remplacer ({})", hits.len())).size(12.5))).clicked() {
+                if ui.add_enabled(!hits.is_empty(), egui::Button::new(RichText::new(tr!("Tout remplacer ({c})", c = hits.len())).size(12.5))).clicked() {
                     let mut out = String::with_capacity(text.len());
                     let mut last = 0usize;
                     for (a, b) in &hits {
@@ -478,7 +479,7 @@ fn inline(job: &mut LayoutJob, s: &str, size: f32, color: Color32, accent: Color
                         let mut f = TextFormat::simple(FontId::proportional(size * 0.85), color);
                         f.background = code_bg;
                         f.italics = true;
-                        job.append(&format!(" 🖼 image : {alt} "), 0.0, f);
+                        job.append(&format!(" 🖼 {} ", tr!("image : {alt}", alt = alt)), 0.0, f);
                         i = end + 1;
                         continue;
                     }

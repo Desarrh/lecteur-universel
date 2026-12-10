@@ -22,14 +22,14 @@ pub enum Block {
 
 pub fn parse(path: &str) -> Result<Vec<Block>, String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(f).map_err(|e| format!("pas un .docx valide : {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| socle::tr!("pas un .docx valide : {e}", e = e))?;
     // Lectures bornées : une « bombe zip » (quelques Ko qui se décompressent en Go) est refusée.
     const MAX_XML: u64 = 64 << 20;
     const MAX_IMG: u64 = 50 << 20;
     let mut xml = String::new();
     z.by_name("word/document.xml").map_err(|e| e.to_string())?.take(MAX_XML + 1).read_to_string(&mut xml).map_err(|e| e.to_string())?;
     if xml.len() as u64 > MAX_XML {
-        return Err("Document trop gros (plus de 64 Mo de texte).".into());
+        return Err(socle::tr!("Document trop gros (plus de 64 Mo de texte).").into());
     }
     // Relations : identifiant (rId…) → fichier image (media/image1.png)
     let mut rels = std::collections::HashMap::new();
@@ -280,7 +280,7 @@ pub fn esc(t: &str) -> String {
 }
 
 pub fn to_html(b: &[Block], title: &str) -> String {
-    let mut s = format!("<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>{}</title><body style=\"font-family:Segoe UI,sans-serif;max-width:46em;margin:2em auto;line-height:1.6\">\n", esc(title));
+    let mut s = format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><title>{}</title><body style=\"font-family:Segoe UI,sans-serif;max-width:46em;margin:2em auto;line-height:1.6\">\n", socle::i18n::current(), esc(title));
     for x in b {
         match x {
             Block::Para { level, list, runs } => {

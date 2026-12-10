@@ -226,8 +226,8 @@ impl Player {
             } else if e == MF_MEDIA_ENGINE_EVENT_ERROR.0 {
                 self.error = Some(unsafe {
                     match self.engine.GetError() {
-                        Ok(err) => format!("Lecture impossible (code {}). Codec manquant ?", err.GetErrorCode()),
-                        Err(_) => "Lecture impossible".into(),
+                        Ok(err) => socle::tr!("Lecture impossible (code {c}). Codec manquant ?", c = err.GetErrorCode()),
+                        Err(_) => socle::tr!("Lecture impossible").into(),
                     }
                 });
             } else if e == MF_MEDIA_ENGINE_EVENT_ENDED.0 {

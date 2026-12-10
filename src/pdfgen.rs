@@ -452,7 +452,7 @@ pub enum PageImage {
 
 pub fn images_to_pdf(images: &[PageImage], out: &Path, quality: u8) -> Result<(), String> {
     if images.is_empty() {
-        return Err("aucune image".into());
+        return Err(socle::tr!("aucune image").into());
     }
     let mut buf: Vec<u8> = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offs: Vec<usize> = Vec::new();
