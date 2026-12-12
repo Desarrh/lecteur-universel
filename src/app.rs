@@ -131,11 +131,11 @@ impl Settings {
     /// Réglages de l'utilisateur ; en mode discret (tests), ceux par défaut : une capture ne
     /// montre jamais ses fichiers récents.
     pub fn load() -> Settings {
-        if crate::discret() { Settings::default() } else { socle::settings::load(crate::APP) }
+        if crate::discret() { Settings::default() } else { socle::settings::load(crate::app_name()) }
     }
     pub fn save(&self) {
         if !crate::discret() {
-            let _ = socle::settings::save(crate::APP, self);
+            let _ = socle::settings::save(crate::app_name(), self);
         }
     }
 }
@@ -501,10 +501,15 @@ impl App {
         let mut app = s.apparence.clone().unwrap_or_else(apparence_lecteur);
         crate::fond_de_test(&mut app);
         let mut hab = Habillage::new(ctx, socle::theme::identite::LECTEUR, app, theme::system_dark(ctx));
+        if crate::app_name() == "lecteur-universel" {
+            hab.set_dossier_cache("LecteurUniversel"); // ancien nom gardé pour cette session
+        }
         if crate::discret() {
             // règle n° 0 : rien dans les vrais dossiers (fonds, thèmes partagés, niveau du Centre)
-            hab.set_dossier_cache("LecteurUniverselTest");
-            let tmp = std::env::temp_dir().join("LecteurUniverselTest");
+            if std::env::var_os("SOCLE_RENOMMAGE").is_none() {
+                hab.set_dossier_cache("ViewerTest");
+            }
+            let tmp = std::env::temp_dir().join("ViewerTest");
             hab.set_dossier_socle(tmp.join("Socle"));
             hab.set_fichier_centre(tmp.join("niveau-ecran.txt"));
         }
@@ -561,7 +566,7 @@ impl App {
             // écrit 300 ms après le dernier changement, au plus tard 2 s après le premier
             saver: socle::settings::Saver::debounced(std::time::Duration::from_millis(300), std::time::Duration::from_secs(2)),
             saved: s.clone(),
-            title: "Lecteur universel".into(),
+            title: "Viewer".into(),
             s,
         }
     }
@@ -1089,7 +1094,7 @@ impl App {
             self.saved = self.s.clone();
             self.saver.touch();
         }
-        if let Some(d) = self.saver.tick(crate::APP, &self.s) {
+        if let Some(d) = self.saver.tick(crate::app_name(), &self.s) {
             ctx.request_repaint_after(d);
         }
         if let Some(e) = self.saver.take_error() {
@@ -1099,7 +1104,7 @@ impl App {
 
     /// Attend la fin d'une écriture en cours (avant l'enregistrement final à la fermeture).
     pub fn settings_flush(&mut self) {
-        let _ = self.saver.flush(crate::APP, &self.s);
+        let _ = self.saver.flush(crate::app_name(), &self.s);
     }
 
     pub fn save_state(&mut self) -> Settings {
@@ -1453,8 +1458,8 @@ impl App {
         }
         self.video_frames += new_frames;
         let title = match self.tabs.get(self.active) {
-            Some(t) => format!("{}{} — Lecteur universel", if t.dirty() { "● " } else { "" }, t.name()),
-            None => "Lecteur universel".into(),
+            Some(t) => format!("{}{} — Viewer", if t.dirty() { "● " } else { "" }, t.name()),
+            None => "Viewer".into(),
         };
         self.title = title;
     }
@@ -1985,7 +1990,7 @@ impl App {
             return;
         }
         if replace {
-            // L'original est copié dans Documents\Lecteur universel\Sauvegardes avant d'être
+            // L'original est copié dans Documents\Viewer\Sauvegardes avant d'être
             // remplacé ; si la copie échoue, on ne remplace rien.
             if let Err(e) = backup_original(&path) {
                 self.toasts.error(tr!("Sauvegarde impossible, l'original n'est pas remplacé : {e}", e = e));
@@ -2048,7 +2053,8 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Dossier des sauvegardes, visible par l'utilisateur : Documents\Lecteur universel\Sauvegardes.
+/// Dossier des sauvegardes, visible par l'utilisateur : Documents\Viewer\Sauvegardes (celles
+/// d'avant le renommage restent dans Documents\Lecteur universel\Sauvegardes, jamais déplacées).
 pub fn backup_dir() -> PathBuf {
     let docs = unsafe {
         use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
@@ -2058,7 +2064,7 @@ pub fn backup_dir() -> PathBuf {
             PathBuf::from(s)
         })
     };
-    docs.filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| socle::paths::config_dir(crate::APP)).join("Lecteur universel").join("Sauvegardes")
+    docs.filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| socle::paths::config_dir(crate::app_name())).join("Viewer").join("Sauvegardes")
 }
 
 /// Copie `path` dans le dossier des sauvegardes (horodatée) et purge celles de plus de 30 jours.

@@ -348,7 +348,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         // par point, comme les maquettes, quel que soit l'écran.
         let ppp: Option<f32> = std::env::var("LECTEUR_PPP").ok().and_then(|v| v.parse().ok()).filter(|_| discret());
         let attrs = Window::default_attributes()
-            .with_title("Lecteur universel")
+            .with_title("Viewer")
             .with_inner_size(LogicalSize::new(w.max(640.0), h.max(420.0)))
             .with_min_inner_size(LogicalSize::new(720.0, 480.0))
             .with_window_icon(window_icon())
@@ -401,7 +401,7 @@ impl ApplicationHandler<UserEvent> for Runner {
             a.test_env(&self.ctx);
             a.preview_only = self.launch_preview;
             if !discret() {
-                if let Some(msg) = socle::crash::pending_toast(APP, "Lecteur universel") {
+                if let Some(msg) = socle::crash::pending_toast(app_name(), "Viewer") {
                     a.toasts.error(msg);
                 }
             }
@@ -714,13 +714,49 @@ pub fn fond_de_test(a: &mut socle::theme::Apparence) {
     }
 }
 
-/// Nom de l'app pour le socle : dossier des réglages et du journal de plantage.
-pub const APP: &str = "lecteur-universel";
+/// Ancien nom des dossiers (`%APPDATA%`, `%LOCALAPPDATA%`) avant « Viewer ».
+const ANCIEN: &str = "lecteur-universel";
+static NOM: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// Nom de l'app pour le socle (réglages, plantages, points forts) : « Viewer », ou l'ancien
+/// « lecteur-universel » tant qu'une instance de l'ancien lecteur tourne ou que la copie a échoué.
+pub fn app_name() -> &'static str {
+    NOM.get_or_init(|| resoudre_nom(false))
+}
+
+/// Renommage Lecteur universel → Viewer (socle `paths::migrer`) : les anciennes instances
+/// s'appelaient « Lecteur » / « LecteurApercu », les dossiers « lecteur-universel » et
+/// « LecteurUniversel » (cache des fonds). `cli` : commandes sans fenêtre, sans attente ni copie.
+fn resoudre_nom(cli: bool) -> &'static str {
+    if cfg!(test) || (discret() && std::env::var_os("SOCLE_RENOMMAGE").is_none()) {
+        return "ViewerTest";
+    }
+    if cli {
+        return if socle::paths::config_dir(ANCIEN).is_dir() { ANCIEN } else { "Viewer" };
+    }
+    let ancienne = || socle::instance::tourne("Lecteur") || socle::instance::tourne("LecteurApercu");
+    let fin = Instant::now() + std::time::Duration::from_secs(5);
+    while ancienne() {
+        if Instant::now() >= fin {
+            return ANCIEN;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let r = socle::paths::migrer(ANCIEN, "Viewer");
+    let _ = socle::paths::migrer("LecteurUniversel", "Viewer");
+    if matches!(r, socle::paths::Migration::Echec(_)) { ANCIEN } else { "Viewer" }
+}
 
 /// Nom d'instance unique : la fenêtre de travail et l'aperçu ont chacun la leur ; en mode discret
 /// (tests), des noms factices qui ne touchent jamais au vrai lecteur de l'utilisateur.
 fn instance_name(preview: bool) -> String {
-    let base = if preview { "LecteurApercu" } else { "Lecteur" };
+    let ancien = app_name() == ANCIEN;
+    let base = match (preview, ancien) {
+        (true, true) => "LecteurApercu",
+        (false, true) => "Lecteur",
+        (true, false) => "ViewerApercu",
+        (false, false) => "Viewer",
+    };
     if discret() { format!("{base}Test{}", std::env::var("LECTEUR_TUBE").unwrap_or_default().replace(['\\', '/', ' '], "_")) } else { base.into() }
 }
 
@@ -747,7 +783,12 @@ fn wait_process(pid: u32, ms: u32) {
 
 fn main() {
     let _ = T0.set(Instant::now());
-    socle::crash::install(APP, env!("CARGO_PKG_VERSION"));
+    {
+        let a: Vec<String> = std::env::args().skip(1).take(1).collect();
+        let cli = a.first().is_some_and(|a| ["--formats", "--convert", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
+        let _ = NOM.set(resoudre_nom(cli));
+    }
+    socle::crash::install(app_name(), env!("CARGO_PKG_VERSION"));
     // Avant tout texte affiché ; LECTEUR_LANG=en force la langue (tests)
     let langue = std::env::var("LECTEUR_LANG").unwrap_or_else(|_| app::Settings::load().langue);
     socle::i18n::init(&[("en", include_str!("../lang/en.txt"))], &langue);
@@ -806,8 +847,12 @@ fn main() {
     // --quitter-apercu : l'instance d'aperçu (même en veille) se termine (mise à jour installée)
     for flag in ["--fermer-apercu", "--quitter-apercu"] {
         if args.iter().any(|a| a == flag) {
-            let r = socle::instance::start(&instance_name(true), &[flag.to_string()]);
-            std::process::exit(if matches!(r, socle::instance::Start::Forwarded) { 0 } else { 1 });
+            // aperçu du nouveau nom, sinon celui d'un ancien lecteur encore en veille
+            let mut ok = matches!(socle::instance::start(&instance_name(true), &[flag.to_string()]), socle::instance::Start::Forwarded);
+            if !ok && !discret() && socle::instance::tourne("LecteurApercu") {
+                ok = matches!(socle::instance::start("LecteurApercu", &[flag.to_string()]), socle::instance::Start::Forwarded);
+            }
+            std::process::exit(if ok { 0 } else { 1 });
         }
     }
     if false {
@@ -842,6 +887,9 @@ fn main() {
             socle::instance::Start::Alone => {}
         }
         trace("instance unique");
+    }
+    if !discret() {
+        winx::renommer_inscriptions();
     }
     // Mise à jour à l'essai : seul un processus qui ouvre vraiment une fenêtre compte comme un
     // démarrage (pas les clients qui transmettent, ni --formats / --convert, ni la veille, ni les

@@ -328,7 +328,7 @@ impl App {
                     if out(ui, &mut ty, "copie", Icon::Save, false, tr!("Enregistrer une copie (Ctrl+S) · les métadonnées (EXIF, GPS) sont retirées"), 0.0).clicked() {
                         acts.push(Act::Save(false));
                     }
-                    if out(ui, &mut ty, "remplacer", Icon::Copy, false, tr!("Remplacer l'original (Ctrl+Maj+S) · gardé 30 jours dans Documents › Lecteur universel › Sauvegardes"), 0.0).clicked() {
+                    if out(ui, &mut ty, "remplacer", Icon::Copy, false, tr!("Remplacer l'original (Ctrl+Maj+S) · gardé 30 jours dans Documents › Viewer › Sauvegardes"), 0.0).clicked() {
                         acts.push(Act::Save(true));
                     }
                 }
@@ -387,7 +387,7 @@ impl App {
             }
             View::Text(v) => {
                 let dirty = v.text != v.saved && !v.truncated;
-                if dirty && out(ui, &mut ty, "enreg", Icon::Save, false, tr!("Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Lecteur universel › Sauvegardes"), 0.0).clicked() {
+                if dirty && out(ui, &mut ty, "enreg", Icon::Save, false, tr!("Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Viewer › Sauvegardes"), 0.0).clicked() {
                     acts.push(Act::Save(true));
                 }
                 if dirty && out(ui, &mut ty, "copie", Icon::Copy, false, tr!("Enregistrer une copie (Ctrl+Maj+S)"), 0.0).clicked() {

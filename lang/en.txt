@@ -4,9 +4,9 @@
 
 # --- Fenêtre, onglets, menu ⋯ ---
 Ajouter à « Ouvrir avec » de Windows = Add to Windows "Open with"
-Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel = Added for {n} file types: right-click › Open with › Lecteur universel
+Inscrit pour {n} extensions : clic droit › Ouvrir avec › Viewer = Added for {n} file types: right-click › Open with › Viewer
 écriture dans le registre refusée = couldn't write to the registry
-Fichier (Lecteur universel) = Lecteur universel file
+Fichier (Viewer) = Viewer file
 Fichiers pris en charge = Supported files
 Tous les fichiers = All files
 Vérification… = Checking…
@@ -260,7 +260,7 @@ Vérifier les mises à jour chaque jour : activer = Check for updates every day:
 Vérifier les mises à jour chaque jour : couper = Check for updates every day: off
 Vérifier maintenant = Check now
 Ajouter à « Ouvrir avec » = Add to "Open with"
-Clic droit sur un fichier › Ouvrir avec › Lecteur universel = Right-click a file › Open with › Lecteur universel
+Clic droit sur un fichier › Ouvrir avec › Viewer = Right-click a file › Open with › Viewer
 {s} s = {s} s
 {m} min {s} = {m} min {s}
 {h} h {m} = {h} h {m}
@@ -304,8 +304,8 @@ Rogner (Entrée : appliquer, Échap : annuler) = Crop (Enter: apply, Esc: cancel
 Annuler (Ctrl+Z) = Undo (Ctrl+Z)
 Enregistrer une copie (Ctrl+S) · Ctrl+Maj+S : remplacer l'original = Save a copy (Ctrl+S) · Ctrl+Shift+S: replace the original
 Enregistrer une copie (Ctrl+S) · les métadonnées (EXIF, GPS) sont retirées = Save a copy (Ctrl+S) · metadata (EXIF, GPS) is removed
-Remplacer l'original (Ctrl+Maj+S) · gardé 30 jours dans Documents › Lecteur universel › Sauvegardes = Replace the original (Ctrl+Shift+S) · kept for 30 days in Documents › Lecteur universel › Sauvegardes
-Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Lecteur universel › Sauvegardes = Save (Ctrl+S) · the original is kept for 30 days in Documents › Lecteur universel › Sauvegardes
+Remplacer l'original (Ctrl+Maj+S) · gardé 30 jours dans Documents › Viewer › Sauvegardes = Replace the original (Ctrl+Shift+S) · kept for 30 days in Documents › Viewer › Sauvegardes
+Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Viewer › Sauvegardes = Save (Ctrl+S) · the original is kept for 30 days in Documents › Viewer › Sauvegardes
 Enregistrer une copie (Ctrl+Maj+S) = Save a copy (Ctrl+Shift+S)
 Original = Original
 Libre = Free

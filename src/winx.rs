@@ -66,17 +66,88 @@ pub fn register_open_with() -> std::result::Result<usize, String> {
     let cmd = format!("\"{exe}\" \"%1\"");
     let progid = "LecteurUniversel.Fichier";
     let base = format!(r"Software\Classes\{progid}");
-    let mut ok = set_str(HKEY_CURRENT_USER, &base, None, socle::tr!("Fichier (Lecteur universel)"));
+    // clé « Applications » au nom de l'exe (Viewer.exe, ou lecteur-universel.exe d'avant le renommage)
+    let nom_exe = std::path::Path::new(&*exe).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| "Viewer.exe".into());
+    let appli = format!(r"Software\Classes\Applications\{nom_exe}");
+    let mut ok = set_str(HKEY_CURRENT_USER, &base, None, socle::tr!("Fichier (Viewer)"));
     ok &= set_str(HKEY_CURRENT_USER, &format!(r"{base}\shell\open\command"), None, &cmd);
-    ok &= set_str(HKEY_CURRENT_USER, r"Software\Classes\Applications\lecteur-universel.exe", Some("FriendlyAppName"), "Lecteur universel");
-    ok &= set_str(HKEY_CURRENT_USER, r"Software\Classes\Applications\lecteur-universel.exe\shell\open\command", None, &cmd);
+    ok &= set_str(HKEY_CURRENT_USER, &appli, Some("FriendlyAppName"), "Viewer");
+    ok &= set_str(HKEY_CURRENT_USER, &format!(r"{appli}\shell\open\command"), None, &cmd);
     let mut n = 0;
     for ext in crate::kind::all_exts() {
         let e = format!(".{ext}");
         set_str(HKEY_CURRENT_USER, &format!(r"Software\Classes\{e}\OpenWithProgids"), Some(progid), "");
-        set_str(HKEY_CURRENT_USER, r"Software\Classes\Applications\lecteur-universel.exe\SupportedTypes", Some(&e), "");
+        set_str(HKEY_CURRENT_USER, &format!(r"{appli}\SupportedTypes"), Some(&e), "");
         n += 1;
     }
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     if ok { Ok(n) } else { Err(socle::tr!("écriture dans le registre refusée").into()) }
+}
+
+fn get_str(sub: &str) -> Option<String> {
+    let mut buf = [0u16; 1024];
+    let mut n = (buf.len() * 2) as u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(sub), PCWSTR::null(), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut n)) };
+    r.is_ok().then(|| String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1)]))
+}
+
+/// Commande « Ouvrir avec » inscrite pour un ancien exe de ce lecteur (`lecteur-universel.exe`,
+/// `Lecteur.exe`) rangé dans le même dossier que l'exe en cours : à réécrire vers ce dernier.
+pub fn commande_a_renommer(cmd: &str, exe: &std::path::Path) -> bool {
+    let cible = cmd.trim().trim_start_matches('"').split('"').next().unwrap_or("");
+    let cible = std::path::Path::new(cible);
+    let ancien = cible.file_name().is_some_and(|f| f.eq_ignore_ascii_case("lecteur-universel.exe") || f.eq_ignore_ascii_case("Lecteur.exe"));
+    ancien && !cible.as_os_str().eq_ignore_ascii_case(exe.as_os_str()) && cible.parent().zip(exe.parent()).is_some_and(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+}
+
+/// Renommage Lecteur universel → Viewer : les inscriptions « Ouvrir avec » déjà présentes qui
+/// lancent l'ancien exe lancent maintenant celui-ci (mêmes clés ; rien n'est créé).
+pub fn renommer_inscriptions() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let cmd = format!("\"{}\" \"%1\"", exe.display());
+    for k in [r"Software\Classes\LecteurUniversel.Fichier\shell\open\command", r"Software\Classes\Applications\lecteur-universel.exe\shell\open\command"] {
+        if get_str(k).is_some_and(|v| commande_a_renommer(&v, &exe)) {
+            set_str(HKEY_CURRENT_USER, k, None, &cmd);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn commande_ancien_exe() {
+        let exe = std::path::Path::new(r"C:\Dev\lecteur-universel\dist\Viewer.exe");
+        assert!(super::commande_a_renommer(r#""C:\Dev\lecteur-universel\dist\lecteur-universel.exe" "%1""#, exe));
+        assert!(!super::commande_a_renommer(r#""C:\Dev\lecteur-universel\dist\Viewer.exe" "%1""#, exe));
+        assert!(!super::commande_a_renommer(r#""D:\Autre\lecteur-universel.exe" "%1""#, exe));
+        assert!(!super::commande_a_renommer(r#""C:\Dev\lecteur-universel\dist\autre.exe" "%1""#, exe));
+    }
+
+    /// Renommage : profil factice aux anciens noms (réglages, points forts, cache des fonds)
+    /// réuni dans « Viewer », anciens dossiers gardés en `.migre`.
+    #[test]
+    fn migration_vers_viewer() {
+        use socle::paths::{Migration, migrer_dans};
+        let r = std::env::temp_dir().join(format!("viewer-renommage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let (roaming, local) = (r.join("Roaming"), r.join("Local"));
+        let ecrire = |p: std::path::PathBuf, c: &str| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, c).unwrap();
+        };
+        ecrire(roaming.join("lecteur-universel").join("settings.json"), "{\"langue\":\"fr\"}");
+        ecrire(local.join("lecteur-universel").join("points-forts").join("a.json"), "[1]");
+        ecrire(local.join("LecteurUniversel").join("fonds").join("b.qoi"), "fond");
+        let racines = [roaming.clone(), local.clone()];
+        assert_eq!(migrer_dans(&racines, "lecteur-universel", "Viewer"), Migration::Faite);
+        assert_eq!(migrer_dans(&racines, "LecteurUniversel", "Viewer"), Migration::Faite);
+        assert_eq!(std::fs::read_to_string(roaming.join("Viewer").join("settings.json")).unwrap(), "{\"langue\":\"fr\"}");
+        assert_eq!(std::fs::read_to_string(local.join("Viewer").join("points-forts").join("a.json")).unwrap(), "[1]");
+        assert_eq!(std::fs::read_to_string(local.join("Viewer").join("fonds").join("b.qoi")).unwrap(), "fond");
+        for d in [roaming.join("lecteur-universel.migre"), local.join("lecteur-universel.migre"), local.join("LecteurUniversel.migre")] {
+            assert!(d.is_dir(), "{}", d.display());
+        }
+        assert_eq!(migrer_dans(&racines, "lecteur-universel", "Viewer"), Migration::Rien);
+        let _ = std::fs::remove_dir_all(&r);
+    }
 }

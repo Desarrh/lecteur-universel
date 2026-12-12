@@ -102,7 +102,7 @@ impl App {
             "next" => self.neighbour(ctx, 1),
             "prev" => self.neighbour(ctx, -1),
             "openwith" => match winx::register_open_with() {
-                Ok(n) => self.toasts.ok(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel", n = n)),
+                Ok(n) => self.toasts.ok(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Viewer", n = n)),
                 Err(e) => self.toasts.error(e),
             },
             "update" => self.check_updates(true),

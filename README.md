@@ -1,6 +1,8 @@
-# Lecteur universel
+# Viewer
 
-**[⬇ Télécharger lecteur-universel.exe / Download](https://github.com/Desarrh/lecteur-universel/releases/latest/download/lecteur-universel.exe)** (Windows 10/11, x64)
+**[⬇ Télécharger Viewer.exe / Download](https://github.com/Desarrh/viewer/releases/latest/download/Viewer.exe)** (Windows 10/11, x64)
+
+Formerly Lecteur universel (anciennement Lecteur universel).
 
 Part of [Copper](https://github.com/Desarrh/copper), a set of small Windows apps · [Viewer page with screenshots](https://github.com/Desarrh/copper/blob/main/docs/lecteur.md)
 
@@ -23,8 +25,8 @@ Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg
 
 ## Download
 
-1. Go to [Releases](https://github.com/Desarrh/lecteur-universel/releases/latest) and download `Lecteur-vX.Y.Z-windows-x64.zip`.
-2. Unzip anywhere and run `lecteur-universel.exe`. Nothing to install.
+1. Go to [Releases](https://github.com/Desarrh/viewer/releases/latest) and download `viewer-vX.Y.Z-windows-x64.zip`.
+2. Unzip anywhere and run `Viewer.exe`. Nothing to install.
 3. Optional: `Ctrl+K` › **Add to Windows "Open with"** (or *Settings*) registers the app in Explorer's *Open with* menu (per-user, no admin rights).
 
 **Automatic updates:** at start-up (at most once a day) the app asks GitHub for the latest release using Windows' built-in `curl.exe`. When a newer version exists, a banner offers *Install and restart*: the zip is downloaded to `%TEMP%` (only from github.com over HTTPS, and only if its SHA-256 matches the release), the running exe is renamed to `.old`, the new one takes its place and the app restarts. You can disable the daily check or check manually from *Settings* or `Ctrl+K`.
@@ -110,10 +112,10 @@ Other figures: 40 timeline thumbnails of a 1.8 GB / 12 min recording in about a 
 Requirements: [Rust](https://rustup.rs) (stable, MSVC toolchain, edition 2024) on Windows.
 
 ```
-git clone https://github.com/Desarrh/lecteur-universel
-cd lecteur-universel
+git clone https://github.com/Desarrh/viewer
+cd viewer
 cargo build --release
-target\release\lecteur-universel.exe [files…]
+target\release\Viewer.exe [files…]
 ```
 
 Main crates: [`socle`](https://github.com/Desarrh/socle) (shared theme, icons, command palette, image decoders, single instance, updates), `egui` / `egui-winit` / `winit`, `softbuffer` + `hdrshot-egui-backend` (CPU renderer), `windows` (Media Foundation, WinRT PDF, WIC, Direct3D 11, Win32), `image`, `webp`, `gif`, `hound`, `zip`, `quick-xml`, `lopdf` (PDF text), `flate2`, `egui_extras` (syntax highlighting), `drag`, `serde`.
@@ -121,20 +123,20 @@ Main crates: [`socle`](https://github.com/Desarrh/socle) (shared theme, icons, c
 ### Command line & tests
 
 ```
-lecteur-universel --convert webp photo1.png photo2.jpg      # convert without opening a window
-lecteur-universel --assembler-pdf out.pdf [--scan] scan1.jpg scan2.jpg   # images → one PDF
-lecteur-universel --apercu photo.jpg                        # quick preview (separate instance); --fermer-apercu hides it
-lecteur-universel --formats pdf                             # possible conversions as JSON (no window)
+Viewer --convert webp photo1.png photo2.jpg      # convert without opening a window
+Viewer --assembler-pdf out.pdf [--scan] scan1.jpg scan2.jpg   # images → one PDF
+Viewer --apercu photo.jpg                        # quick preview (separate instance); --fermer-apercu hides it
+Viewer --formats pdf                             # possible conversions as JSON (no window)
 ```
 
 Development tools, only in a `cargo build --release --features dev` build:
 
 ```
-lecteur-universel --cut rapide|precis|720p in.mp4 3 9 out.mp4
-lecteur-universel --generer-tests tests 5120 1440 60 60     # generate a folder with every supported format
-lecteur-universel --generer-partie <folder>                 # 60 s game-like video with three explosions + subtitles
-lecteur-universel --selftest <folder with i.png i.jpg k.rs a.mp3 v.mp4>   # 14 automated tests
-lecteur-universel --thumbs video.mp4                        # time the timeline thumbnails
+Viewer --cut rapide|precis|720p in.mp4 3 9 out.mp4
+Viewer --generer-tests tests 5120 1440 60 60     # generate a folder with every supported format
+Viewer --generer-partie <folder>                 # 60 s game-like video with three explosions + subtitles
+Viewer --selftest <folder with i.png i.jpg k.rs a.mp3 v.mp4>   # 14 automated tests
+Viewer --thumbs video.mp4                        # time the timeline thumbnails
 ```
 
 `--generer-tests` builds the test set used during development: images (a HEIC photo too when Windows' HEVC extension is installed), audio (mp3, wav, m4a, wma, flac), docx + pdf, 27 text/code files, short videos (one with a French `.srt` subtitle file), the 60 s game-like video with its subtitles and a synthetic video at your screen resolution (frame counter, sweeping bar, bouncing square, flash + beep every second, so stutter or A/V drift is obvious). It is not stored in the repository because of its size.

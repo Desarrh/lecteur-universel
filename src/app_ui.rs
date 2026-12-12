@@ -576,7 +576,7 @@ impl App {
                 Frame::new().inner_margin(Margin::symmetric(10, 0)).show(ui, |ui| {
                     self.hab.reglages(ui);
                     ui.add_space(14.0);
-                    ui.label(RichText::new("Lecteur").size(theme::taille::TITRE).strong());
+                    ui.label(RichText::new("Viewer").size(theme::taille::TITRE).strong());
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.label(tr!(socle::i18n::txt::LANGUE));
@@ -591,7 +591,7 @@ impl App {
                         if ui.add_enabled(!checking, egui::Button::new(if checking { tr!("Vérification…") } else { tr!("Vérifier maintenant") })).clicked() {
                             check = true;
                         }
-                        if ui.button(tr!("Ajouter à « Ouvrir avec »")).on_hover_text(tr!("Clic droit sur un fichier › Ouvrir avec › Lecteur universel")).clicked() {
+                        if ui.button(tr!("Ajouter à « Ouvrir avec »")).on_hover_text(tr!("Clic droit sur un fichier › Ouvrir avec › Viewer")).clicked() {
                             openwith = true;
                         }
                     });
@@ -601,7 +601,7 @@ impl App {
                     if self.touches.is_empty() {
                         self.touches = raccourcis_lecteur(&self.s);
                     }
-                    if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("raccourcis"), "Lecteur", &mut self.touches) {
+                    if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("raccourcis"), "Viewer", &mut self.touches) {
                         let e = &self.touches[i];
                         if e.raccourci == e.defaut {
                             self.s.raccourcis.remove(&e.id);
@@ -610,7 +610,7 @@ impl App {
                         }
                     }
                     ui.add_space(6.0);
-                    ui.label(RichText::new(format!("Lecteur universel v{} · socle v{} · github.com/{}", env!("CARGO_PKG_VERSION"), socle::VERSION, crate::update::REPO)).size(11.5).color(p.muted));
+                    ui.label(RichText::new(format!("Viewer v{} · socle v{} · github.com/{}", env!("CARGO_PKG_VERSION"), socle::VERSION, crate::update::REPO)).size(11.5).color(p.muted));
                 });
             });
         });
@@ -622,7 +622,7 @@ impl App {
         }
         if openwith {
             match winx::register_open_with() {
-                Ok(n) => self.say(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Lecteur universel", n = n), false),
+                Ok(n) => self.say(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Viewer", n = n), false),
                 Err(e) => self.say(e, true),
             }
         }
@@ -641,7 +641,7 @@ impl App {
         let la = La::new(ui.max_rect());
         self.icones_haut(ui, &la, inv, acts, false);
         let recents: Vec<PathBuf> = self.s.recents.iter().map(PathBuf::from).filter(|p| p.exists()).take(((la.ec.height() - 330.0 * la.sy) / 38.0).clamp(3.0, 10.0) as usize).collect();
-        texte(ui, pos2(la.x0, la.y(46.0)), Align2::LEFT_TOP, "Lecteur universel", fb(13.0), p.muted);
+        texte(ui, pos2(la.x0, la.y(46.0)), Align2::LEFT_TOP, "Viewer", fb(13.0), p.muted);
         let titre = if recents.is_empty() { tr!("Ouvrir un fichier") } else { tr!("Récents") };
         let t = texte(ui, pos2(la.x0 - 3.0, la.y(62.0)), Align2::LEFT_TOP, titre, fd(66.0 * la.k), p.text);
         let mut y = t.bottom() + 30.0 * la.sy;
@@ -1483,7 +1483,7 @@ impl App {
         let z = self.a_convertir(ui, la.x1, ym, inv, acts);
         if dirty {
             let r = Rect::from_min_size(pos2(z.left() - 136.0, ym - 18.0), vec2(128.0, 36.0));
-            if btn(ui, "enreg", r, Genre::Secondaire, false, inv, tr!("Enregistrer"), Some(Icon::Save), tr!("Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Lecteur universel › Sauvegardes"), &p).clicked() {
+            if btn(ui, "enreg", r, Genre::Secondaire, false, inv, tr!("Enregistrer"), Some(Icon::Save), tr!("Enregistrer (Ctrl+S) · l'original est gardé 30 jours dans Documents › Viewer › Sauvegardes"), &p).clicked() {
                 acts.push(Act::Save(true));
             }
         }

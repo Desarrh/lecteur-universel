@@ -67,7 +67,7 @@ fn cache_file(path: &Path) -> Option<PathBuf> {
     path.hash(&mut h);
     m.len().hash(&mut h);
     m.modified().ok()?.hash(&mut h);
-    Some(socle::paths::cache_dir(crate::APP).join("points-forts").join(format!("{:016x}.json", h.finish())))
+    Some(socle::paths::cache_dir(crate::app_name()).join("points-forts").join(format!("{:016x}.json", h.finish())))
 }
 
 /// Lance l'analyse dans un fil (ou lit le cache). Le résultat arrive par le canal ; `cancel`
@@ -97,7 +97,7 @@ pub fn spawn(path: PathBuf, wake: Arc<dyn Fn() + Send + Sync>, cancel: socle::Ca
 /// Purge le cache des points forts (au démarrage, sur un fil) : entrées de plus de 90 jours,
 /// puis les plus anciennes jusqu'à 20 Mo au total.
 pub fn prune_cache() {
-    let dir = socle::paths::cache_dir(crate::APP).join("points-forts");
+    let dir = socle::paths::cache_dir(crate::app_name()).join("points-forts");
     let Ok(rd) = std::fs::read_dir(&dir) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> =
         rd.flatten().filter_map(|e| e.metadata().ok().map(|m| (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path()))).collect();

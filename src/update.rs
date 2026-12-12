@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 pub use socle::update::{Release, cleanup_old};
 
-pub const REPO: &str = "Desarrh/lecteur-universel";
+pub const REPO: &str = "Desarrh/viewer";
 
 fn updater() -> socle::update::Updater {
-    socle::update::Updater { repo: REPO, current: env!("CARGO_PKG_VERSION"), asset_suffix: "windows-x64.zip", exe_name: Some("lecteur-universel.exe") }
+    socle::update::Updater { repo: REPO, current: env!("CARGO_PKG_VERSION"), asset_suffix: "windows-x64.zip", exe_name: Some("Viewer.exe") }
 }
 
 pub fn check() -> Result<Option<Release>, String> {

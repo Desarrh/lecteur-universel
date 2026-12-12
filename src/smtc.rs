@@ -74,12 +74,12 @@ impl Smtc {
                     d.SetType(MediaPlaybackType::Video)?;
                     let v = d.VideoProperties()?;
                     v.SetTitle(&HSTRING::from(now.title))?;
-                    v.SetSubtitle(&HSTRING::from("Lecteur universel"))?;
+                    v.SetSubtitle(&HSTRING::from("Viewer"))?;
                 } else {
                     d.SetType(MediaPlaybackType::Music)?;
                     let m = d.MusicProperties()?;
                     m.SetTitle(&HSTRING::from(now.title))?;
-                    m.SetArtist(&HSTRING::from("Lecteur universel"))?;
+                    m.SetArtist(&HSTRING::from("Viewer"))?;
                 }
                 d.Update()
             })();
