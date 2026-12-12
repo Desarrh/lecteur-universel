@@ -152,7 +152,9 @@ impl Runner {
             self.ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
         app.px = (w.get(), h.get());
+        let t_run = Instant::now();
         let mut out = self.ctx.run_ui(raw, |ui| app.draw(ui));
+        let d_run = t_run.elapsed().as_secs_f64();
         // Verre invisible (A) : chaque texte reçoit un fin contour, lisible sur l'image nette ;
         // sauf sur fond opaque (éditeur, page Word), où il épaissirait le texte.
         if app.hab.avec_image() && (app.hab.verre_invisible() || !app.hab.verre_lisible()) {
@@ -191,7 +193,9 @@ impl Runner {
             s.update(now);
         }
         gfx.egui.handle_platform_output(&gfx.window, out.platform_output);
+        let t_tes = Instant::now();
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        let d_tes = t_tes.elapsed().as_secs_f64();
 
         if let Some(fs) = app.want_fullscreen.take() {
             gfx.window.set_fullscreen(if fs { Some(Fullscreen::Borderless(None)) } else { None });
@@ -214,7 +218,9 @@ impl Runner {
         let t_ui = t_start.elapsed().as_secs_f64();
         // Fond (image nette ou floue, verre) puis, en copie CPU, l'image vidéo par-dessus ;
         // egui dessine ensuite l'interface.
+        let t_comp = Instant::now();
         app.hab.composer(&self.ctx, &mut buf, w.get() as usize, h.get() as usize);
+        let d_comp = t_comp.elapsed().as_secs_f64();
         if let Some((r, fw, fh, px)) = app.video_blit().filter(|v| v.1 > 0 && v.2 > 0) {
             let ppp = out.pixels_per_point;
             let (bw, bh) = (w.get() as i64, h.get() as i64);
@@ -250,6 +256,13 @@ impl Runner {
             if self.started.elapsed().as_millis() as u64 >= ms {
                 let rgba: Vec<u8> = buf.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]).collect();
                 let _ = image::save_buffer(&shot, &rgba, w.get(), h.get(), image::ColorType::Rgba8);
+                // LECTEUR_SHOT_PW : aussi la fenêtre composée par Windows (sous-fenêtre vidéo GPU
+                // comprise), par PrintWindow sur la fenêtre de test invisible
+                if std::env::var_os("LECTEUR_SHOT_PW").is_some() {
+                    if let Some((cw, ch, px)) = app.parent_hwnd.and_then(socle::testmode::capture) {
+                        let _ = image::save_buffer(format!("{shot}.pw.png"), &px, cw, ch, image::ColorType::Rgba8);
+                    }
+                }
                 let _ = std::fs::write(format!("{shot}.txt"), app.status_line());
                 std::process::exit(0);
             }
@@ -267,7 +280,15 @@ impl Runner {
         }
         if self.first_paints < 3 {
             self.first_paints += 1;
-            trace(&format!("image {} affichée (interface {:.1} ms, dessin {:.1} ms)", self.first_paints, t_ui * 1e3, (t_draw - t_ui) * 1e3));
+            trace(&format!(
+                "image {} affichée (interface {:.1} ms dont egui {:.1} et maillage {:.1} ; fond {:.1} ms ; rendu {:.1} ms)",
+                self.first_paints,
+                t_ui * 1e3,
+                d_run * 1e3,
+                d_tes * 1e3,
+                d_comp * 1e3,
+                (t_draw - t_ui - d_comp) * 1e3
+            ));
         }
         let t_all = t_start.elapsed().as_secs_f64();
         self.prof.0 += t_ui;

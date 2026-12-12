@@ -829,6 +829,9 @@ pub fn video_frames(path: &str, t0: f64, t1: f64, fps: f64, width: u32, progress
         let cur = r.GetCurrentMediaType(v)?;
         let fs = cur.GetUINT64(&MF_MT_FRAME_SIZE)?;
         let (fw, fh) = ((fs >> 32) as u32, (fs & 0xffff_ffff) as u32);
+        // pas de ligne déclaré par le type (le tampon peut avoir plus de lignes que l'image :
+        // 1080 visibles sur 1088 décodées en H.264), sinon largeur × 4
+        let pas_type = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).ok().map(|v| (v as i32).unsigned_abs() as usize).filter(|v| *v >= fw as usize * 4);
         if t0 > 0.0 {
             r.SetCurrentPosition(&GUID::zeroed(), &pv_i64((t0 * 1e7) as i64))?;
         }
@@ -874,7 +877,7 @@ pub fn video_frames(path: &str, t0: f64, t1: f64, fps: f64, width: u32, progress
                 let mut len = 0u32;
                 buf.Lock(&mut p, None, Some(&mut len))?;
                 let data = std::slice::from_raw_parts(p, len as usize);
-                let stride = (len as usize / fh.max(1) as usize).max(fw as usize * 4);
+                let stride = pas_type.unwrap_or(fw as usize * 4);
                 for y in 0..fh as usize {
                     let Some(row) = data.get(y * stride..y * stride + fw as usize * 4) else { break };
                     for (x, px) in row.chunks_exact(4).enumerate() {

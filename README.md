@@ -59,6 +59,7 @@ Results are saved next to the original (never overwritten) and can be **dragged*
 |---|---|
 | Ctrl+K · F1 | command palette (every action, fuzzy search; *Settings*) · all shortcuts |
 | T · Esc | view B (edit, convert, contact sheet) · back to view A |
+| *Settings › Shortcuts* | most single-key shortcuts below can be changed |
 | Ctrl+F (video) | find a spoken line in the subtitles: blue marks on the timeline, Enter jumps to the next one |
 | N · Shift+N · E | next / previous highlight (sudden loud moments of a video longer than 20 s, orange marks) · export ±10 s around it |
 | Space / K | play / pause |

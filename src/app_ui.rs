@@ -586,6 +586,20 @@ impl App {
                             openwith = true;
                         }
                     });
+                    ui.add_space(14.0);
+                    ui.label(RichText::new(tr!("Raccourcis")).size(theme::taille::TITRE).strong());
+                    ui.add_space(4.0);
+                    if self.touches.is_empty() {
+                        self.touches = raccourcis_lecteur(&self.s);
+                    }
+                    if let Some(i) = socle::ui::raccourcis::editeur(ui, &p, egui::Id::unique("raccourcis"), "Lecteur", &mut self.touches) {
+                        let e = &self.touches[i];
+                        if e.raccourci == e.defaut {
+                            self.s.raccourcis.remove(&e.id);
+                        } else {
+                            self.s.raccourcis.insert(e.id.clone(), e.raccourci.map(|r| r.texte()).unwrap_or_default());
+                        }
+                    }
                     ui.add_space(6.0);
                     ui.label(RichText::new(format!("Lecteur universel v{} · socle v{} · github.com/{}", env!("CARGO_PKG_VERSION"), socle::VERSION, crate::update::REPO)).size(11.5).color(p.muted));
                 });
@@ -987,23 +1001,35 @@ impl App {
         let (fort, doux, acc) = (p.text, p.muted, p.accent);
         let ec = la.ec;
         let mut cuts: Vec<Rect> = Vec::new();
-        // la vidéo, ajustée à la fenêtre
-        {
+        // Copie CPU : la vidéo est dans le tampon, sous l'interface, plein cadre. Affichage GPU
+        // direct : la vidéo est une sous-fenêtre au-dessus de l'interface ; elle s'arrête au-dessus
+        // du bas (frise, commandes, toujours visibles), et le haut (titre, liste) ne s'affiche
+        // que sur l'image arrêtée qui la remplace en pause : rien n'est jamais posé sur la vidéo.
+        let bas_video = la.y(530.0) - 42.0;
+        let (gpu, fixe, vrect) = {
             let t = &mut self.tabs[self.active];
             let View::Media(m) = &mut t.view else { return };
+            let gpu = m.p.as_ref().is_some_and(|p| p.hw_render);
+            let zone = if gpu { Rect::from_min_max(ec.min, pos2(ec.right(), bas_video)) } else { ec };
             // sous-titres au-dessus de la frise quand elle est affichée
-            video_dans(ui, ec, m, &p, chrome.then(|| la.y(530.0) - 46.0));
+            video_dans(ui, zone, m, &p, (chrome && !gpu).then(|| la.y(530.0) - 46.0));
             if m.err.is_some() || m.p.is_none() {
                 return;
             }
-        }
-        if chrome {
+            (gpu, m.still.is_some(), m.vrect.unwrap_or(zone))
+        };
+        let haut = chrome && (!gpu || fixe);
+        let bas = chrome || gpu;
+        self.chrome = haut || bas;
+        // GPU en lecture : les icônes du haut seulement si elles tombent à côté de la vidéo
+        let icones = haut || (chrome && gpu && !vrect.intersects(Rect::from_min_max(pos2(la.x1 - 200.0, la.y(40.0)), pos2(la.x1, la.y(72.0)))));
+        if icones {
             let ic = self.icones_haut(ui, la, inv, acts, true);
-            cuts.push(ic.expand(4.0));
-            let on = self.onglets(ui, la, ic.left() - 20.0, acts);
-            if on.is_positive() {
-                cuts.push(on.expand(6.0));
+            if haut {
+                self.onglets(ui, la, ic.left() - 20.0, acts);
             }
+        }
+        if haut {
             let (dossier, titre, ext, size, pl_info) = {
                 let t = &mut self.tabs[self.active];
                 let (d, ti, e, s) = (Self::dossier_de(&t.path), Self::stem(&t.path), kind::ext(&t.path), t.size);
@@ -1019,13 +1045,9 @@ impl App {
             }
             infos.push(kind::human_size(size));
             let liste_w = if la.large() { 300.0 } else { 0.0 };
-            let h = self.entete(ui, la, &dossier, &titre, 66.0, la.x1 - la.x0 - liste_w - 60.0, &infos);
-            cuts.push(h.expand2(vec2(12.0, 8.0)));
+            self.entete(ui, la, &dossier, &titre, 66.0, la.x1 - la.x0 - liste_w - 60.0, &infos);
             if liste_w > 0.0 {
-                let l = self.liste(ui, la.x1 - liste_w, la.x1, la.y(104.0), 6, nb, pos, acts);
-                if l.is_positive() {
-                    cuts.push(l.expand(6.0));
-                }
+                self.liste(ui, la.x1 - liste_w, la.x1, la.y(104.0), 6, nb, pos, acts);
             }
         }
         let (ext_s, extrait) = (kind::ext(&self.tabs[self.active].path), self.extrait);
@@ -1043,8 +1065,7 @@ impl App {
         let View::Media(m) = view else { return };
         let Some(pl) = m.p.as_mut() else { return };
         boucle(pl, sel, m.loop_sel);
-        if !chrome {
-            self.occl.extend(cuts);
+        if !bas {
             return;
         }
         let dur = pl.duration.max(0.001);
@@ -1147,8 +1168,7 @@ impl App {
         if btn(ui, "capture", cap, Genre::Icone, false, inv, "", Some(Icon::Camera), tr!("Capturer l'image (C)"), &p).clicked() {
             acts.push(Act::Capture);
         }
-        // tout le bas (frise, règle, commandes) est découpé de la vidéo
-        cuts.push(Rect::from_min_max(pos2(ec.left(), yh - 12.0), ec.max));
+        // seul un menu ouvert (format) peut passer sur la vidéo : il est découpé
         self.occl.extend(cuts);
     }
 

@@ -56,7 +56,60 @@ pub struct Settings {
     /// verre, B : fond flou ; accent ambre)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apparence: Option<socle::theme::Apparence>,
+    /// Raccourcis changés par l'utilisateur : identifiant → touches (« » = aucun). Absent = celui
+    /// par défaut (les réglages d'avant la v0.6.1 n'en ont pas : rien à convertir).
+    pub raccourcis: std::collections::BTreeMap<String, String>,
 }
+
+/// Raccourcis réglables du lecteur (Réglages › Raccourcis) : (identifiant, nom, défaut).
+/// Les touches de structure restent fixes : flèches, Début, PgPréc / PgSuiv, Échap, Entrée,
+/// Ctrl+Tab, Ctrl+K, F1, F11, Ctrl+S, + − 0 1, K et [ ] (doublons de Espace, I et O).
+pub fn raccourcis_lecteur(s: &Settings) -> Vec<socle::ui::raccourcis::Entree> {
+    use egui::{Key as K, Modifiers as M};
+    use socle::ui::raccourcis::{Entree, Raccourci};
+    let maj = M::SHIFT;
+    let defauts: [(&str, &str, M, K); 23] = [
+        ("table", tr!("Retoucher, convertir (B) / regarder (A)"), M::NONE, K::T),
+        ("epuree", tr!("Vue épurée"), M::NONE, K::Tab),
+        ("plein", tr!("Plein écran"), M::NONE, K::F),
+        ("ouvrir", tr!("Ouvrir un fichier…"), M::COMMAND, K::O),
+        ("fermer", tr!("Fermer l'onglet"), M::COMMAND, K::W),
+        ("annuler", tr!("Annuler la modification"), M::COMMAND, K::Z),
+        ("lecture", tr!("Lecture / pause"), M::NONE, K::Space),
+        ("recul10", tr!("Reculer de 10 s"), M::NONE, K::J),
+        ("avance10", tr!("Avancer de 10 s"), M::NONE, K::L),
+        ("imgprec", tr!("Image vidéo précédente"), M::NONE, K::Comma),
+        ("imgsuiv", tr!("Image vidéo suivante"), M::NONE, K::Period),
+        ("debut", tr!("Début de la coupe ici"), M::NONE, K::I),
+        ("fin", tr!("Fin de la coupe ici"), M::NONE, K::O),
+        ("toutgarder", tr!("Tout garder (annuler la sélection)"), M::NONE, K::X),
+        ("capture", tr!("Capturer l'image en PNG"), M::NONE, K::C),
+        ("soustitres", tr!("Sous-titres oui / non"), M::NONE, K::V),
+        ("stmoins", tr!("Sous-titres plus tôt"), M::NONE, K::G),
+        ("stplus", tr!("Sous-titres plus tard"), M::NONE, K::H),
+        ("fortsuiv", tr!("Point fort suivant"), M::NONE, K::N),
+        ("fortprec", tr!("Point fort précédent"), maj, K::N),
+        ("exporter", tr!("Exporter ce moment (±10 s)"), M::NONE, K::E),
+        ("pivoterd", tr!("Pivoter à droite"), M::NONE, K::R),
+        ("pivoterg", tr!("Pivoter à gauche"), maj, K::R),
+    ];
+    defauts
+        .into_iter()
+        .map(|(id, nom, m, k)| {
+            let mut e = Entree::new(id, nom, Some(Raccourci::new(m, k)));
+            if let Some(t) = s.raccourcis.get(id) {
+                e.raccourci = Raccourci::lire(t);
+            }
+            e
+        })
+        .collect()
+}
+
+/// Identifiants des raccourcis réglables (chaînes statiques pour `keys`).
+const ID_TOUCHES: [&str; 23] = [
+    "table", "epuree", "plein", "ouvrir", "fermer", "annuler", "lecture", "recul10", "avance10", "imgprec", "imgsuiv", "debut", "fin", "toutgarder", "capture",
+    "soustitres", "stmoins", "stplus", "fortsuiv", "fortprec", "exporter", "pivoterd", "pivoterg",
+];
 
 /// Accent des maquettes : ambre pour A (regarder) ; B (retoucher) passe au rouge tant que
 /// l'utilisateur garde cet accent.
@@ -261,6 +314,10 @@ struct MedV {
     _peaks_job: crate::moments::CancelOnDrop,
     /// Une image de la vidéo (vignette) : fond flou de A autour de la vidéo
     fond_img: Option<Arc<image::RgbaImage>>,
+    /// Affichage GPU direct en pause : l'image arrêtée, décodée dans un fil, remplace la
+    /// sous-fenêtre vidéo (l'interface de A se pose alors dessus sans découpe). (instant, w, h, pixels)
+    still: Option<(f64, u32, u32, Vec<u32>)>,
+    still_job: Option<(f64, (u32, u32), Receiver<(u32, u32, Vec<u32>)>)>,
 }
 
 enum View {
@@ -377,6 +434,9 @@ pub struct App {
     pub nets: Vec<Rect>,
     /// Commandes de A affichées à la dernière image (une vidéo en lecture les cache)
     chrome: bool,
+    /// Raccourcis réglables (rebâtis quand la langue ou les réglages changent)
+    pub(crate) touches: Vec<socle::ui::raccourcis::Entree>,
+    touches_cle: (&'static str, std::collections::BTreeMap<String, String>),
     /// Mise à jour disponible (bandeau), vérification en cours, installation en cours
     update: Option<crate::update::Release>,
     upd_rx: Option<Receiver<(bool, Result<Option<crate::update::Release>, String>)>>,
@@ -483,6 +543,8 @@ impl App {
             occl: Vec::new(),
             nets: Vec::new(),
             chrome: true,
+            touches: Vec::new(),
+            touches_cle: ("", std::collections::BTreeMap::new()),
             update: None,
             upd_rx: None,
             upd_hidden: false,
@@ -574,7 +636,10 @@ impl App {
             View::Media(m) => {
                 let r = m.vrect?;
                 if m.p.as_ref().is_some_and(|p| p.hw_render) {
-                    return Some((r, 0, 0, &[]));
+                    return Some(match &m.still {
+                        Some((_, w, h, px)) => (r, *w, *h, px.as_slice()),
+                        None => (r, 0, 0, &[]),
+                    });
                 }
                 let (w, h, px) = m.frame.as_ref()?;
                 Some((r, *w, *h, px.as_slice()))
@@ -603,7 +668,7 @@ impl App {
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if let View::Media(m) = &mut t.view {
                 let Some(vw) = m.vw.as_mut() else { continue };
-                match (i == active && !hide_all, m.vrect) {
+                match (i == active && !hide_all && m.still.is_none(), m.vrect) {
                     (true, Some(r)) => {
                         let r = px(&r);
                         let mut cuts = cuts.clone();
@@ -637,7 +702,19 @@ impl App {
             },
             View::Media(m) => match (&m.err, &m.p) {
                 (Some(e), _) => return format!("ERREUR {e}"),
-                (None, Some(p)) => format!("durée {:.1}s video={} {}x{} t={:.1} image={}", p.duration, p.has_video, p.size.0, p.size.1, p.time(), m.frame.is_some()),
+                (None, Some(p)) => format!(
+                    "durée {:.1}s video={} {}x{} t={:.1} image={} gpu={} arret={} vrect={:?} lecture={}",
+                    p.duration,
+                    p.has_video,
+                    p.size.0,
+                    p.size.1,
+                    p.time(),
+                    m.frame.is_some(),
+                    p.hw_render,
+                    m.still.is_some(),
+                    m.vrect.map(|r| (r.left().round(), r.top().round(), r.right().round(), r.bottom().round())),
+                    p.playing()
+                ),
                 _ => "ERREUR pas de lecteur".into(),
             },
         };
@@ -944,6 +1021,8 @@ impl App {
                     moments_job: None,
                     _peaks_job: crate::moments::CancelOnDrop(peaks_cancel),
                     fond_img: None,
+                    still: None,
+                    still_job: None,
                 }))
             }
         };
@@ -1203,6 +1282,40 @@ impl App {
                         }
                         continue;
                     }
+                    // GPU direct en pause : image arrêtée décodée dans un fil (≈ 100 ms), qui remplace
+                    // la sous-fenêtre ; elle disparaît dès la lecture.
+                    if p.hw_render && p.ready {
+                        let (now, want) = (p.time(), m.want);
+                        if p.playing() || want.0 < 2 {
+                            m.still = None;
+                            m.still_job = None;
+                        } else {
+                            if let Some((_, _, rx)) = &m.still_job {
+                                if let Ok((w, h, px)) = rx.try_recv() {
+                                    let t = m.still_job.take().map(|j| j.0).unwrap_or(now);
+                                    m.still = Some((t, w, h, px));
+                                }
+                            }
+                            let a_jour = |t: f64| (t - now).abs() < 0.05;
+                            let ok = m.still.as_ref().is_some_and(|s| a_jour(s.0) && (s.1, s.2) == want);
+                            let en_cours = m.still_job.as_ref().is_some_and(|j| a_jour(j.0) && j.1 == want);
+                            if !ok && !en_cours {
+                                let (tx, rx) = std::sync::mpsc::channel();
+                                let (ps, wake) = (t.path.to_string_lossy().to_string(), self.wake.clone());
+                                std::thread::spawn(move || {
+                                    crate::media::init_thread();
+                                    let img = crate::media::video_frames(&ps, now, now + 0.5, 30.0, 0, &|_| {}).ok().and_then(|v| v.into_iter().next());
+                                    if let Some(img) = img {
+                                        let img = if img.dimensions() != want { image::imageops::resize(&img, want.0, want.1, image::imageops::FilterType::Triangle) } else { img };
+                                        let px = img.pixels().map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | p[2] as u32).collect();
+                                        let _ = tx.send((want.0, want.1, px));
+                                        wake();
+                                    }
+                                });
+                                m.still_job = Some((now, want, rx));
+                            }
+                        }
+                    }
                     if p.has_video && m.want.0 > 1 {
                         // Windows met l'image à l'échelle d'affichage ; on la recopie telle quelle à l'écran.
                         let force = m.frame.as_ref().map(|f| (f.0, f.1) != m.want).unwrap_or(true);
@@ -1351,11 +1464,13 @@ impl App {
         if ctx.input(|i| i.pointer.delta() != Vec2::ZERO) {
             self.last_move = Instant::now();
         }
-        if ctrl && pressed(Key::O) {
+        // raccourcis réglables avec Ctrl ou Alt : valables même pendant une saisie
+        let mut act = self.touches_appuyees(ctx, true);
+        if act.contains(&"ouvrir") {
             let p = winx::open_dialog();
             self.open_paths(ctx, p);
         }
-        if ctrl && pressed(Key::W) {
+        if act.contains(&"fermer") {
             self.close(self.active);
         }
         if ctrl && pressed(Key::Tab) && !self.tabs.is_empty() {
@@ -1369,10 +1484,10 @@ impl App {
                 _ => self.save_current(shift),
             }
         }
-        if ctrl && pressed(Key::Z) && !typing {
+        if act.contains(&"annuler") && !typing {
             self.undo_image();
         }
-        if pressed(Key::F11) || (!typing && !ctrl && pressed(Key::F)) {
+        if pressed(Key::F11) {
             self.want_fullscreen = Some(!self.fullscreen);
         }
         if pressed(Key::Escape) {
@@ -1408,11 +1523,16 @@ impl App {
                 self.neighbour(ctx, -1);
             }
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
+        act.extend(self.touches_appuyees(ctx, false));
+        let a = |id: &str| act.contains(&id);
+        if a("plein") {
+            self.want_fullscreen = Some(!self.fullscreen);
+        }
+        if a("epuree") {
             self.panels = !self.panels;
         }
-        // T : B « Table » (retoucher, convertir) ou retour à A « Onde »
-        if !ctrl && pressed(Key::T) && !self.tabs.is_empty() {
+        // B « Table » (retoucher, convertir) ou retour à A « Onde »
+        if a("table") && !self.tabs.is_empty() {
             self.set_table(!self.table);
         }
         // Entrée : applique le rognage tracé
@@ -1442,18 +1562,18 @@ impl App {
                 }
                 let moments: Vec<f64> = m.moments.iter().flatten().map(|x| x.t).collect();
                 if m.subs.is_some() {
-                    if pressed(Key::V) {
+                    if a("soustitres") {
                         m.subs_on = !m.subs_on;
                     }
-                    if pressed(Key::G) {
+                    if a("stmoins") {
                         m.sub_offset -= 0.1;
                     }
-                    if pressed(Key::H) {
+                    if a("stplus") {
                         m.sub_offset += 0.1;
                     }
                 }
                 let Some(p) = m.p.as_mut() else { return };
-                if pressed(Key::Space) || pressed(Key::K) {
+                if a("lecture") || pressed(Key::K) {
                     p.toggle();
                 }
                 let step = if shift { 1.0 } else { 5.0 };
@@ -1471,16 +1591,16 @@ impl App {
                     p.set_volume(p.volume - 0.1);
                     self.s.volume = Some(p.volume);
                 }
-                if pressed(Key::Period) {
+                if a("imgsuiv") {
                     p.step(true);
                 }
-                if pressed(Key::Comma) {
+                if a("imgprec") {
                     p.step(false);
                 }
-                if pressed(Key::J) {
+                if a("recul10") {
                     p.seek(p.time() - 10.0);
                 }
-                if pressed(Key::L) {
+                if a("avance10") {
                     p.seek(p.time() + 10.0);
                 }
                 if pressed(Key::Home) && !shift {
@@ -1489,22 +1609,26 @@ impl App {
                 let now = p.time();
                 let dur = p.duration;
                 // L2 : N / Maj+N = point fort suivant / précédent ; E = exporter ce moment (±10 s)
-                if pressed(Key::N) && !ctrl {
-                    let to = if shift { moments.iter().rev().find(|&&x| x < now - 1.0) } else { moments.iter().find(|&&x| x > now + 0.5) };
-                    if let Some(&x) = to {
-                        p.seek(x);
-                    }
+                let to = if a("fortprec") {
+                    moments.iter().rev().find(|&&x| x < now - 1.0)
+                } else if a("fortsuiv") {
+                    moments.iter().find(|&&x| x > now + 0.5)
+                } else {
+                    None
+                };
+                if let Some(&x) = to {
+                    p.seek(x);
                 }
-                if pressed(Key::E) && !ctrl && !moments.is_empty() {
+                if a("exporter") && !moments.is_empty() {
                     export = true;
                 }
-                if pressed(Key::OpenBracket) || pressed(Key::I) {
+                if pressed(Key::OpenBracket) || a("debut") {
                     t.sel = (Some(now), Some(t.sel.1.filter(|b| *b > now + 0.05).unwrap_or(dur)));
                 }
-                if pressed(Key::CloseBracket) || pressed(Key::O) {
+                if pressed(Key::CloseBracket) || a("fin") {
                     t.sel = (Some(t.sel.0.filter(|a| *a < now - 0.05).unwrap_or(0.0)), Some(now));
                 }
-                if pressed(Key::X) && !ctrl {
+                if a("toutgarder") {
                     t.sel = (None, None);
                 }
                 if pressed(Key::Home) && shift {
@@ -1515,7 +1639,7 @@ impl App {
                         }
                     }
                 }
-                if kind == Kind::Video && pressed(Key::C) {
+                if kind == Kind::Video && a("capture") {
                     self.capture();
                 }
                 if no_subs {
@@ -1556,8 +1680,8 @@ impl App {
                 if pressed(Key::Num1) {
                     v.zoom = Some(1.0);
                 }
-                if pressed(Key::R) {
-                    self.edit_image(if shift { "Pivoter à gauche" } else { "Pivoter à droite" });
+                if a("pivoterd") || a("pivoterg") {
+                    self.edit_image(if a("pivoterg") { "Pivoter à gauche" } else { "Pivoter à droite" });
                 }
                 if pressed(Key::ArrowRight) {
                     self.neighbour(ctx, 1);
@@ -1567,6 +1691,36 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Raccourcis réglables enfoncés à cette image (ceux avec Ctrl / Alt, ou les autres) ; les
+    /// plus précis d'abord (Maj+N avant N), chaque touche n'en déclenche qu'un.
+    fn touches_appuyees(&mut self, ctx: &egui::Context, avec_mods: bool) -> Vec<&'static str> {
+        let cle = (socle::i18n::current(), self.s.raccourcis.clone());
+        if self.touches_cle != cle || self.touches.is_empty() {
+            self.touches = raccourcis_lecteur(&self.s);
+            self.touches_cle = cle;
+        }
+        let mut ordre: Vec<&socle::ui::raccourcis::Entree> = self.touches.iter().collect();
+        ordre.sort_by_key(|e| std::cmp::Reverse(e.raccourci.map_or(0, |r| r.mods.ctrl as u8 + r.mods.alt as u8 + r.mods.shift as u8)));
+        let mut v = Vec::new();
+        for e in ordre {
+            let Some(r) = e.raccourci else { continue };
+            if (r.mods.ctrl || r.mods.alt) == avec_mods && r.appuye(ctx) {
+                if let Some(id) = ID_TOUCHES.iter().find(|i| **i == e.id) {
+                    v.push(*id);
+                }
+            }
+        }
+        v
+    }
+
+    /// Touches actuelles d'un raccourci réglable (pour la palette et l'aide).
+    pub(crate) fn touche(&self, id: &str) -> String {
+        match self.s.raccourcis.get(id) {
+            Some(t) => t.clone(),
+            None => raccourcis_lecteur(&Settings::default()).into_iter().find(|e| e.id == id).and_then(|e| e.defaut).map(|r| r.texte()).unwrap_or_default(),
         }
     }
 

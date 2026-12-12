@@ -333,3 +333,12 @@ Zoom + (+) = Zoom in (+)
 Largeur (100 %) = Fit width (100%)
 {n} caractère|{n} caractères = {n} character|{n} characters
 {n} tableau|{n} tableaux = {n} table|{n} tables
+
+# --- v0.6.1 : raccourcis réglables ---
+Raccourcis = Shortcuts
+Retoucher, convertir (B) / regarder (A) = Edit, convert (B) / view (A)
+Vue épurée = Focus view
+Image vidéo précédente = Previous video frame
+Image vidéo suivante = Next video frame
+Sous-titres plus tôt = Subtitles earlier
+Sous-titres plus tard = Subtitles later

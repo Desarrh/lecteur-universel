@@ -1,6 +1,6 @@
 # Lecteur universel — stack technique (document de référence)
 
-État vérifié dans le code de la **v0.6.0** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
+État vérifié dans le code de la **v0.6.1** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
 
 **Vocabulaire**
 - **Socle** : la crate Rust commune aux applis egui de l'auteur (dépôt public `Desarrh/socle`). Elle fournit le thème, les icônes vectorielles, les composants (palette Ctrl+K, autocomplétion, toasts), le décodage d'images, l'instance unique, la mise à jour, les réglages, le journal de plantage et le mode test. C'est une bibliothèque compilée dans l'exe, pas une dépendance à l'exécution.
@@ -103,14 +103,14 @@ Habillage du socle (`socle::theme::Habillage`, identité `LECTEUR`) ; maquettes 
 
 - **A « Onde » (regarder, par défaut)** : aucun panneau, le contenu domine et repose sur l'image nette (fond d'écran Windows par défaut, voile 0,32), verre invisible : les boutons n'ont pas de fond (trait au survol), chaque texte reçoit un fin contour (`contourer` du socle) sauf sur fond opaque (éditeur, page Word : `App::nets`). En haut : dossier (gras 13), **titre d'affiche** (Segoe UI Black 66, nom sans extension, réduit puis tronqué s'il est trop long), données techniques (Consolas 13) ; en haut à droite : Table, Ouvrir, Commandes, Plein écran (+ Fermer en aperçu) ; à droite la **liste du dossier** (numéro, nom, taille), en bas le **compteur d'affiche** (84 à 120) et les commandes. Onglets (s'il y en a plusieurs) en une ligne de texte tout en haut.
   - **Son** : la forme d'onde traverse la fenêtre sur l'horizon de l'image (barres de 2,5 tous les 4 points, reflet en dessous), extrait entre crochets (temps, durée), tête de lecture, règle des temps.
-  - **Vidéo** : la vidéo occupe toute la fenêtre ; le reste n'apparaît qu'en pause ou au mouvement de la souris (2,5 s). En lecture GPU directe, ces zones sont découpées de la sous-fenêtre vidéo (`occl`) et laissent voir le fond, tiré d'une vignette de la vidéo (très floue). Frise de 12 images environ, crochets, points forts en triangles, règle.
+  - **Vidéo** : en copie CPU, la vidéo occupe toute la fenêtre et le reste n'apparaît qu'en pause ou au mouvement de la souris (2,5 s). En **affichage GPU direct** (sous-fenêtre au-dessus de l'interface), rien n'est posé sur la vidéo : elle s'arrête au-dessus du bas (frise et commandes, toujours visibles, sur le fond tiré d'une vignette floue) ; en pause, une **image arrêtée** décodée dans un fil (≈ 100 ms, `MedV::still`) remplace la sous-fenêtre, et le haut (titre, liste) se pose dessus comme en copie CPU. Les icônes du haut n'apparaissent en lecture que si elles tombent à côté de la vidéo. Frise de 12 images environ, crochets, points forts en triangles, règle.
   - **Image** : la photo entière, nette, posée sur sa propre version très floue (fond imposé, préparé dans un fil) ; bande du dossier aux vraies proportions ; position « 3 / 15 » en grand.
   - **Document** : la page lue en pleine hauteur ; à gauche la recherche et la bande des pages (vignettes rendues par le fil PDF à 64 px).
   - **Texte, code** : l'éditeur sur une carte opaque.
 - **B « Table » (touche T, retour T ou Échap)** : grand aperçu sans cadre (rognage : dehors assombri, tiers, poignées d'angle blanches), colonne d'outils (34 × 34), nom en gras 36 + extension, données en Consolas, proportions du rognage en onglets typographiques, **Convertir : la seule surface de verre** (formats en onglets, réglages, taille avant → après réelle une fois converti, lot), **planche contact** du dossier (lignes justifiées, vraies proportions, fiches nettes pour ce qui n'est pas une image). Fond flou (vue « table » de l'Apparence).
 - **Accent** : ambre `#E8A33D` (A, `ModeAccent::Perso` par défaut), rouge `#E5533C` en B tant que l'utilisateur garde l'ambre ; repères : points forts en blanc (A) / `live` (B), phrases trouvées en accent.
 - **Boutons** : ceux des applis (aplat, arrondi du thème, principal en aplat d'accent) ; pas de pilules ni de halos.
-- **Réglages** (Ctrl+K › Réglages, ou Apparence) : onglet Apparence du socle (thème, fond, opacité et flou du verre, accent, animations ; depuis la v0.3.0 du socle : police, taille du texte, densité, coins, profil Nuit, thèmes partagés), langue, mises à jour, « Ouvrir avec », version. La liste du dossier suit la densité (`hab.densite()`), la carte de l'éditeur et le verre de Convertir les coins (`hab.arrondi()`). Les raccourcis du lecteur ne sont pas encore réglables (éditeur `socle::ui::raccourcis` non branché).
+- **Réglages** (Ctrl+K › Réglages, ou Apparence) : onglet Apparence du socle (thème, fond, opacité et flou du verre, accent, animations ; depuis la v0.3.0 du socle : police, taille du texte, densité, coins, profil Nuit, thèmes partagés), langue, mises à jour, « Ouvrir avec », version. La liste du dossier suit la densité (`hab.densite()`), la carte de l'éditeur et le verre de Convertir les coins (`hab.arrondi()`). **Raccourcis réglables** (Réglages › Raccourcis, `socle::ui::raccourcis::editeur`) : 23 actions (`raccourcis_lecteur` dans app.rs), enregistrées dans `Settings::raccourcis` seulement quand elles diffèrent du défaut ; la palette et F1 affichent les touches choisies. Restent fixes : flèches, Début, PgPréc / PgSuiv, Échap, Entrée, Ctrl+Tab, Ctrl+K, F1, F11, Ctrl+S, + − 0 1, K et [ ].
 - **Règles** : placements exacts (`Rect`) ; tout libellé variable est tronqué avec « … » ; icônes avec infobulles (raccourci entre parenthèses), pas de lignes d'aide ; jamais d'emoji.
 
 ## 5. Conventions
@@ -239,9 +239,12 @@ Même méthode avant (v0.5.1) / après (v0.6.0) : mode discret, fenêtre 1280 ×
 
 Les écarts de démarrage restent dans le bruit de la machine ; la 1re image de A coûte un peu plus (titres et compteurs en Segoe UI Black). +9 Mo au repos : police d'affiche, calques du fond (image nette en pleine résolution), vignettes du dossier. Pendant la lecture d'une vidéo (GPU direct), l'interface cachée n'est redessinée que 4 fois par seconde (25 avant).
 
+### Mesures v0.6.1 (12/12/2026)
+Même méthode, 5 essais, ordre alterné et 3 s entre deux lancements (le pilote graphique d'une vidéo met du temps à se fermer) ; machine très chargée par d'autres programmes (90 à 100 % du processeur), donc à relire avec prudence. Médianes v0.5.1 → v0.6.1 : photo 115 → 120 ms, vidéo 274 → 376 ms (essais de 190 à 545 ms des deux côtés), son 250 → 294 ms, accueil 142 → 98 ms ; repos 0 ms ; RAM photo 44 → 54 Mo ; exe 15,56 → 17,14 Mo. Dans un creux de charge (trace `LECTEUR_TRACE`, 3 lancements chacun) : 1re image photo 58 / 62 ms, vidéo 102 / 91 ms, accueil 57 / 58 ms (v0.5.1 / v0.6.1). La 1re image elle-même coûte 12 à 20 ms (egui 5 à 10, rendu 5 à 8, fond 1).
+
 ### Dette
 - `app_ui.rs` (≈ 2 200 lignes) et `app_b.rs` : un fichier par type de vue les allégerait.
-- Raccourcis du lecteur non réglables (éditeur du socle v0.3.0 à brancher).
+- Les infobulles des boutons citent les touches par défaut, même si l'utilisateur les a changées (la palette et F1 sont à jour).
 - `vidwin` et `smtc` restent copiés entre le lecteur et Tube (candidats pour le socle).
 - L'enregistrement (`save_current`) tourne sur le fil principal : à passer en travail de fond.
 - La liste des conversions possibles était recopiée dans l'explorateur ; `--formats` (v0.4.2) permet de l'interroger, l'explorateur garde sa liste en repli.
