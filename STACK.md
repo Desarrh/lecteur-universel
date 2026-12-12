@@ -1,6 +1,6 @@
 # Lecteur universel — stack technique (document de référence)
 
-État vérifié dans le code de la **v0.7.0** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
+État vérifié dans le code de la **v0.8.0** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
 
 **Vocabulaire**
 - **Socle** : la crate Rust commune aux applis egui de l'auteur (dépôt public `Desarrh/socle`). Elle fournit le thème, les icônes vectorielles, les composants (palette Ctrl+K, autocomplétion, toasts), le décodage d'images, l'instance unique, la mise à jour, les réglages, le journal de plantage et le mode test. C'est une bibliothèque compilée dans l'exe, pas une dépendance à l'exécution.
@@ -24,7 +24,7 @@ Sous Windows, ouvrir, retoucher un peu et convertir un fichier demande une appli
 ### Principes (moyens)
 - **Windows fait le travail** : Media Foundation, Windows.Data.Pdf et WIC ; aucun ffmpeg ni pdfium embarqué.
 - **Interface rendue sur le CPU** : le GPU ne sert qu'à la vidéo.
-- Deux façons de voir un fichier : **A « Onde »** pour regarder (par défaut) et **B « Table »** pour retoucher et convertir (§4). Habillage du socle (fond d'image, verre, thème Sombre / Clair / Comme Windows). Interface en français et en anglais.
+- Deux façons de voir un fichier : **A « Onde »** pour regarder (par défaut) et **B « Table »** pour retoucher et convertir (§4). Habillage du socle (fond d'image, verre, thème Sombre / Clair / Comme Windows / Personnalisé). Interface en français et en anglais.
 
 ### Non-objectifs
 Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sortie WEBM, pas de pistes de sous-titres intégrées aux MKV/MP4, pas d'OCR dans la v0.4 (piste B8), pas d'installeur, pas de version macOS ou Linux.
@@ -36,7 +36,7 @@ Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sorti
 | Langage | Rust 1.99.1 (MSVC), édition 2024 |
 | UI | `egui` 0.37.0, `egui-winit` 0.37.0 (presse-papiers et liens), `winit` 0.30.13, `egui_extras` 0.37 (coloration syntaxique sans syntect) |
 | Rendu | **CPU** : `hdrshot-egui-backend` 0.2.0 (importé sous le nom `egui_software_backend`) + `softbuffer` 0.4.8 (affichage GDI) |
-| Socle | `socle` **v0.3.2** (git, tag épinglé ; sa version s'affiche dans Réglages). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`, `habillage`. Sans `img-jxl` (voir §9) |
+| Socle | `socle` **v0.4.0** (git, tag épinglé ; sa version s'affiche dans Réglages). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`, `habillage`. Sans `img-jxl` (voir §9) |
 | Vidéo | Media Foundation `IMFMediaEngine`, qui dessine **directement sur le GPU dans une sous-fenêtre** (`vidwin.rs`). Replis : décodage DXVA par D3D11 avec relecture CPU, puis décodage logiciel avec bitmap WIC |
 | Montage, conversion audio/vidéo | Media Foundation : Source Reader et Sink Writer, encodeurs H.264, AAC, MP3 et WMA de Windows |
 | PDF | Affichage : `Windows.Data.Pdf` (WinRT). Texte : `lopdf` 0.47. Écriture : générateur maison (`pdfgen.rs`, `flate2`) |
