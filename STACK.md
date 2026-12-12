@@ -1,6 +1,6 @@
 # Lecteur universel — stack technique (document de référence)
 
-État vérifié dans le code de la **v0.6.2** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
+État vérifié dans le code de la **v0.7.0** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
 
 **Vocabulaire**
 - **Socle** : la crate Rust commune aux applis egui de l'auteur (dépôt public `Desarrh/socle`). Elle fournit le thème, les icônes vectorielles, les composants (palette Ctrl+K, autocomplétion, toasts), le décodage d'images, l'instance unique, la mise à jour, les réglages, le journal de plantage et le mode test. C'est une bibliothèque compilée dans l'exe, pas une dépendance à l'exécution.
@@ -36,7 +36,7 @@ Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sorti
 | Langage | Rust 1.99.1 (MSVC), édition 2024 |
 | UI | `egui` 0.37.0, `egui-winit` 0.37.0 (presse-papiers et liens), `winit` 0.30.13, `egui_extras` 0.37 (coloration syntaxique sans syntect) |
 | Rendu | **CPU** : `hdrshot-egui-backend` 0.2.0 (importé sous le nom `egui_software_backend`) + `softbuffer` 0.4.8 (affichage GDI) |
-| Socle | `socle` **v0.3.0** (git, tag épinglé ; sa version s'affiche dans Réglages). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`, `habillage`. Sans `img-jxl` (voir §9) |
+| Socle | `socle` **v0.3.2** (git, tag épinglé ; sa version s'affiche dans Réglages). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`, `habillage`. Sans `img-jxl` (voir §9) |
 | Vidéo | Media Foundation `IMFMediaEngine`, qui dessine **directement sur le GPU dans une sous-fenêtre** (`vidwin.rs`). Replis : décodage DXVA par D3D11 avec relecture CPU, puis décodage logiciel avec bitmap WIC |
 | Montage, conversion audio/vidéo | Media Foundation : Source Reader et Sink Writer, encodeurs H.264, AAC, MP3 et WMA de Windows |
 | PDF | Affichage : `Windows.Data.Pdf` (WinRT). Texte : `lopdf` 0.47. Écriture : générateur maison (`pdfgen.rs`, `flate2`) |
@@ -101,7 +101,7 @@ Conversions : chaque format d'entrée est ramené à un **pivot**, d'où partent
 
 Habillage du socle (`socle::theme::Habillage`, identité `LECTEUR`) ; maquettes de référence : `C:\Dev\maquettes\lecteur3\` (code egui : `socle/examples/maquettes_lecteur3.rs`, dont les nombres sont repris, pour 1280 × 800 points).
 
-- **A « Onde » (regarder, par défaut)** : aucun panneau, le contenu domine et repose sur l'image nette (fond d'écran Windows par défaut, voile 0,32), verre invisible : les boutons n'ont pas de fond (trait au survol), chaque texte reçoit un fin contour (`contourer` du socle) sauf sur fond opaque (éditeur, page Word : `App::nets`). En haut : dossier (gras 13), **titre d'affiche** (Segoe UI Black 66, nom sans extension, réduit puis tronqué s'il est trop long), données techniques (Consolas 13) ; en haut à droite : Table, Ouvrir, Commandes, Plein écran (+ Fermer en aperçu) ; à droite la **liste du dossier** (numéro, nom, taille), en bas le **compteur d'affiche** (84 à 120) et les commandes. Onglets (s'il y en a plusieurs) en une ligne de texte tout en haut.
+- **A « Onde » (regarder, par défaut)** : aucun panneau, le contenu domine et repose sur l'image nette (fond d'écran Windows par défaut, voile 0,32), verre invisible : les boutons n'ont pas de fond (trait au survol) ; le texte n'a plus de contour (retiré avec le socle 0.3.2). En haut : dossier (gras 13), **titre d'affiche** (Segoe UI Black 66, nom sans extension, réduit puis tronqué s'il est trop long), données techniques (Consolas 13) ; en haut à droite : Table, Ouvrir, Commandes, Plein écran (+ Fermer en aperçu) ; à droite la **liste du dossier** (numéro, nom, taille), en bas le **compteur d'affiche** (84 à 120) et les commandes. Onglets (s'il y en a plusieurs) en une ligne de texte tout en haut.
   - **Son** : la forme d'onde traverse la fenêtre sur l'horizon de l'image (barres de 2,5 tous les 4 points, reflet en dessous), extrait entre crochets (temps, durée), tête de lecture, règle des temps.
   - **Vidéo** : en copie CPU, la vidéo occupe toute la fenêtre et le reste n'apparaît qu'en pause ou au mouvement de la souris (2,5 s). En **affichage GPU direct** (sous-fenêtre au-dessus de l'interface), rien n'est posé sur la vidéo : elle s'arrête au-dessus du bas (frise et commandes, toujours visibles, sur le fond tiré d'une vignette floue) ; en pause, une **image arrêtée** décodée dans un fil (≈ 100 ms, `MedV::still`) remplace la sous-fenêtre, et le haut (titre, liste) se pose dessus comme en copie CPU. Les icônes du haut n'apparaissent en lecture que si elles tombent à côté de la vidéo. Frise de 12 images environ, crochets, points forts en triangles, règle.
   - **Image** : la photo entière, nette, posée sur sa propre version très floue (fond imposé, préparé dans un fil) ; bande du dossier aux vraies proportions ; position « 3 / 15 » en grand.

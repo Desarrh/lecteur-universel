@@ -155,22 +155,6 @@ impl Runner {
         let t_run = Instant::now();
         let mut out = self.ctx.run_ui(raw, |ui| app.draw(ui));
         let d_run = t_run.elapsed().as_secs_f64();
-        // Verre invisible (A) : chaque texte reçoit un fin contour, lisible sur l'image nette ;
-        // sauf sur fond opaque (éditeur, page Word), où il épaissirait le texte.
-        if app.hab.avec_image() && (app.hab.verre_invisible() || !app.hab.verre_lisible()) {
-            let d = 1.0 / out.pixels_per_point;
-            let mut res = Vec::with_capacity(out.shapes.len() * 2);
-            for cs in out.shapes.drain(..) {
-                if app.nets.iter().any(|z| z.contains_rect(cs.clip_rect)) {
-                    res.push(cs);
-                } else {
-                    let mut v = vec![cs];
-                    socle::theme::habillage::contourer(&mut v, d);
-                    res.append(&mut v);
-                }
-            }
-            out.shapes = res;
-        }
         // epaint exige que les deltas de textures soient « consommés » (sinon panique en debug).
         let mut tdelta = std::mem::take(&mut out.textures_delta);
         app.sync_video(out.pixels_per_point);
