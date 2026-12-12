@@ -92,19 +92,6 @@ pub fn supported(p: &Path) -> bool {
 }
 
 /// Couleur de la pastille d'onglet, comme sur les maquettes.
-pub fn color(k: Kind) -> egui::Color32 {
-    let h = match k {
-        Kind::Image => 0x2F7D5B,
-        Kind::Pdf => 0xB5462F,
-        Kind::Docx => 0x2E5E9E,
-        Kind::Text => 0xD9822B,
-        Kind::Audio => 0x7A4FA0,
-        Kind::Video => 0xB5462F,
-        Kind::Unknown => 0x888888,
-    };
-    egui::Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
-}
-
 pub fn label(k: Kind) -> &'static str {
     match k {
         Kind::Image => "Image",

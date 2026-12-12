@@ -151,7 +151,24 @@ impl Runner {
         if !self.script.is_empty() {
             self.ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+        app.px = (w.get(), h.get());
         let mut out = self.ctx.run_ui(raw, |ui| app.draw(ui));
+        // Verre invisible (A) : chaque texte reçoit un fin contour, lisible sur l'image nette ;
+        // sauf sur fond opaque (éditeur, page Word), où il épaissirait le texte.
+        if app.hab.avec_image() && (app.hab.verre_invisible() || !app.hab.verre_lisible()) {
+            let d = 1.0 / out.pixels_per_point;
+            let mut res = Vec::with_capacity(out.shapes.len() * 2);
+            for cs in out.shapes.drain(..) {
+                if app.nets.iter().any(|z| z.contains_rect(cs.clip_rect)) {
+                    res.push(cs);
+                } else {
+                    let mut v = vec![cs];
+                    socle::theme::habillage::contourer(&mut v, d);
+                    res.append(&mut v);
+                }
+            }
+            out.shapes = res;
+        }
         // epaint exige que les deltas de textures soient « consommés » (sinon panique en debug).
         let mut tdelta = std::mem::take(&mut out.textures_delta);
         app.sync_video(out.pixels_per_point);
@@ -195,28 +212,15 @@ impl Runner {
             return;
         };
         let t_ui = t_start.elapsed().as_secs_f64();
-        let bg = app.clear;
-        let bgc = ((bg.r() as u32) << 16) | ((bg.g() as u32) << 8) | bg.b() as u32;
-        // Vidéo : l'image (déjà à la taille d'affichage) est recopiée directement dans
-        // le tampon, sous l'interface — pas de texture egui ni de mise à l'échelle CPU.
-        // Le fond n'est rempli qu'autour de la vidéo.
-        if let Some((r, fw, fh, px)) = app.video_blit() {
+        // Fond (image nette ou floue, verre) puis, en copie CPU, l'image vidéo par-dessus ;
+        // egui dessine ensuite l'interface.
+        app.hab.composer(&self.ctx, &mut buf, w.get() as usize, h.get() as usize);
+        if let Some((r, fw, fh, px)) = app.video_blit().filter(|v| v.1 > 0 && v.2 > 0) {
             let ppp = out.pixels_per_point;
             let (bw, bh) = (w.get() as i64, h.get() as i64);
             let (rx, ry) = ((r.left() * ppp).round() as i64, (r.top() * ppp).round() as i64);
             let (rw, rh) = ((r.width() * ppp).round() as i64, (r.height() * ppp).round() as i64);
-            let (y0, y1) = (ry.clamp(0, bh), (ry + rh).clamp(0, bh));
-            let (x0, x1) = (rx.clamp(0, bw), (rx + rw).clamp(0, bw));
-            buf[..(y0 * bw) as usize].fill(bgc);
-            buf[(y1 * bw) as usize..].fill(bgc);
-            for y in y0..y1 {
-                buf[(y * bw) as usize..(y * bw + x0) as usize].fill(bgc);
-                buf[(y * bw + x1) as usize..((y + 1) * bw) as usize].fill(bgc);
-            }
-            let (fw0, fh0) = (fw, fh);
-            if fw0 == 0 || fh0 == 0 {
-                // affichage direct par le GPU : rien à copier
-            } else {
+            {
             let (fw, fh) = (fw as i64, fh as i64);
             for y in ry.max(0)..(ry + rh).min(bh) {
                 let sy = ((y - ry) * fh / rh.max(1)).min(fh - 1);
@@ -234,8 +238,6 @@ impl Runner {
                 }
             }
             }
-        } else {
-            buf.fill(bgc);
         }
         {
             let px: &mut [[u8; 4]] = bytemuck::cast_slice_mut(&mut buf[..]);
@@ -265,7 +267,7 @@ impl Runner {
         }
         if self.first_paints < 3 {
             self.first_paints += 1;
-            trace(&format!("image {} affichée", self.first_paints));
+            trace(&format!("image {} affichée (interface {:.1} ms, dessin {:.1} ms)", self.first_paints, t_ui * 1e3, (t_draw - t_ui) * 1e3));
         }
         let t_all = t_start.elapsed().as_secs_f64();
         self.prof.0 += t_ui;
@@ -334,6 +336,9 @@ impl ApplicationHandler<UserEvent> for Runner {
             size = (a, b);
         }
         let (w, h) = size;
+        // Captures de test : LECTEUR_PPP=1.25 rend la fenêtre (LECTEUR_SIZE points) à 1,25 pixel
+        // par point, comme les maquettes, quel que soit l'écran.
+        let ppp: Option<f32> = std::env::var("LECTEUR_PPP").ok().and_then(|v| v.parse().ok()).filter(|_| discret());
         let attrs = Window::default_attributes()
             .with_title("Lecteur universel")
             .with_inner_size(LogicalSize::new(w.max(640.0), h.max(420.0)))
@@ -343,12 +348,19 @@ impl ApplicationHandler<UserEvent> for Runner {
         // Mode discret (règle n°0) : créée invisible et sans focus, puis rendue transparente
         // par le socle (opacité 0, traversée par la souris, jamais active, hors barre des tâches).
         let attrs = if discret() { attrs.with_visible(false).with_active(false) } else { attrs };
+        let attrs = match ppp {
+            Some(z) => attrs.with_inner_size(winit::dpi::PhysicalSize::new((w * z) as u32, (h * z) as u32)),
+            None => attrs,
+        };
         trace("resumed");
         let window = Rc::new(el.create_window(attrs).expect("création de la fenêtre"));
         if discret() && !self.standby {
             discret_show(&window);
         }
         trace("fenêtre créée");
+        if let Some(z) = ppp {
+            self.ctx.set_zoom_factor(z / window.scale_factor() as f32);
+        }
         let context = softbuffer::Context::new(window.clone()).expect("softbuffer");
         let surface = softbuffer::Surface::new(&context, window.clone()).expect("surface");
         let egui = egui_winit::State::new(self.ctx.clone(), egui::ViewportId::ROOT, &*window, Some(window.scale_factor() as f32), None, Some(8192));
@@ -367,8 +379,8 @@ impl ApplicationHandler<UserEvent> for Runner {
                 }
             }
             if !self.launch.is_empty() {
-                // Ouvert depuis l'Explorateur : vue épurée, rien autour du contenu.
-                a.panels = false;
+                // Ouvert depuis l'Explorateur : A est déjà la vue épurée (le contenu, son titre,
+                // ses commandes) ; Tab cache le reste.
                 let mut l = std::mem::take(&mut self.launch);
                 if self.launch_preview {
                     // Premier lancement en aperçu : Échap masquera la fenêtre (instance gardée)
@@ -440,7 +452,10 @@ impl ApplicationHandler<UserEvent> for Runner {
             WindowEvent::DroppedFile(p) => {
                 if let Some(a) = self.app.as_mut() {
                     a.drop_hover = false;
-                    a.open_paths(&self.ctx, vec![p]);
+                    // Réglages ouverts : l'image déposée devient le fond (socle), pas un onglet
+                    if !a.reglages_ouverts() {
+                        a.open_paths(&self.ctx, vec![p]);
+                    }
                 }
                 gfx.window.request_redraw();
             }
@@ -671,6 +686,24 @@ fn cli_convert(args: &[String]) -> i32 {
         }
     }
     code
+}
+
+/// Tests (règle n° 0) : jamais le fond d'écran de l'utilisateur. `LECTEUR_FOND` (A) et
+/// `LECTEUR_FOND_B` (B) choisissent une image ; sinon des fonds fournis avec Windows.
+pub fn fond_de_test(a: &mut socle::theme::Apparence) {
+    use socle::theme::fond::Source;
+    if !discret() {
+        return;
+    }
+    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let defaut = |v: &str| windir.join(r"Web\Wallpaper").join(v);
+    let image = |var: &str, d: &str| Source::Image { chemin: std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| defaut(d)) };
+    if let Some(f) = a.fond.as_mut().filter(|f| !f.source.est_uni()) {
+        f.source = image("LECTEUR_FOND", r"ThemeC\img30.jpg");
+    }
+    if let Some(f) = a.vues.get_mut("table").filter(|f| !f.source.est_uni()) {
+        f.source = image("LECTEUR_FOND_B", r"ThemeD\img33.jpg");
+    }
 }
 
 /// Nom de l'app pour le socle : dossier des réglages et du journal de plantage.

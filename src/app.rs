@@ -1,9 +1,10 @@
 use crate::convert::{self, Opts, Source, Target};
 use crate::docx::{self, Block};
-use crate::kind::{self, Kind, hms, human_size};
+use crate::kind::{self, Kind, hms};
 use crate::media::Player;
 use crate::pdf::{self, PdfWorker};
 use crate::theme::{self, Palette};
+use socle::theme::Habillage;
 use crate::winx;
 use socle::tr;
 
@@ -11,6 +12,8 @@ use socle::tr;
 mod ui;
 #[path = "commands.rs"]
 mod commands;
+#[path = "app_b.rs"]
+mod table;
 
 use egui::{
     Align, Align2, Color32, ColorImage, CornerRadius, FontFamily, FontId, Frame, Key, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke,
@@ -30,12 +33,13 @@ use std::time::Instant;
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
 #[serde(default)]
 pub struct Settings {
-    pub dark: bool,
+    /// Ancien thème (avant la v0.6) : converti une fois en `apparence.theme`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dark: Option<bool>,
     pub recents: Vec<String>,
     pub positions: HashMap<String, f64>,
     pub window: Option<(f32, f32)>,
     pub volume: Option<f64>,
-    pub hide_rail: bool,
     /// Vrai = ne pas vérifier les mises à jour au démarrage
     pub no_auto_update: bool,
     /// Dernière vérification (secondes Unix)
@@ -48,11 +52,33 @@ pub struct Settings {
     pub search_history: socle::autocomplete::History,
     /// Langue de l'interface ("fr", "en") ; "" = celle de Windows
     pub langue: String,
+    /// Apparence (thème, fond, verre, accent) ; `None` = celle du lecteur (A : fond net sans
+    /// verre, B : fond flou ; accent ambre)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apparence: Option<socle::theme::Apparence>,
+}
+
+/// Accent des maquettes : ambre pour A (regarder) ; B (retoucher) passe au rouge tant que
+/// l'utilisateur garde cet accent.
+pub const ACCENT_A: u32 = 0xE8A33D;
+pub const ACCENT_B: u32 = 0xE5533C;
+
+/// Apparence par défaut du lecteur : A sur le fond d'écran net, verre invisible (aucun panneau,
+/// texte détouré) ; B (« table ») sur le même fond, flou, avec un verre lisible.
+pub fn apparence_lecteur() -> socle::theme::Apparence {
+    use socle::theme::fond::{Cadrage, Fond, Source};
+    let a = Fond { source: Source::FondWindows, flou: 0.0, voile: 0.32, verre: 0.0, exact: true, flou_verre: 0.0, cadrage: Cadrage::Remplir, ancre: [0.5, 0.5] };
+    let b = Fond { flou: 0.3, voile: 0.18, verre: 0.55, exact: false, flou_verre: 1.0, ..a.clone() };
+    let mut vues = std::collections::BTreeMap::new();
+    vues.insert("table".to_string(), b);
+    socle::theme::Apparence { fond: Some(a), vues, accent: socle::theme::ModeAccent::Perso(ACCENT_A), ..Default::default() }
 }
 
 impl Settings {
+    /// Réglages de l'utilisateur ; en mode discret (tests), ceux par défaut : une capture ne
+    /// montre jamais ses fichiers récents.
     pub fn load() -> Settings {
-        socle::settings::load(crate::APP)
+        if crate::discret() { Settings::default() } else { socle::settings::load(crate::APP) }
     }
     pub fn save(&self) {
         if !crate::discret() {
@@ -63,6 +89,9 @@ impl Settings {
 
 // ---------------------------------------------------------------------------
 // Onglets et vues
+
+/// Largeur (pixels) des vignettes de pages PDF : en dessous, une page rendue va dans `mini`.
+const MINI_PAGE: u32 = 96;
 
 struct ImgV {
     img: image::RgbaImage,
@@ -88,6 +117,8 @@ struct ImgV {
     /// Image d'affichage déjà prête pour la texture (≤ 2560 px, préparée dans le fil),
     /// absente après une modification
     disp: Option<ColorImage>,
+    /// Petite copie (≤ 480 px) : fond flou de A sous la photo
+    fond_img: Option<Arc<image::RgbaImage>>,
 }
 
 impl ImgV {
@@ -100,6 +131,8 @@ impl ImgV {
 enum ImgMsg {
     Preview(ColorImage, (u32, u32)),
     Full(image::RgbaImage, ColorImage, Vec<(ColorImage, f32)>),
+    /// petite copie pour le fond de A, envoyée après l'image (ne la retarde pas)
+    Fond(image::RgbaImage),
     Err(String),
 }
 
@@ -135,7 +168,13 @@ fn spawn_image_load(path: PathBuf, wake: Arc<dyn Fn() + Send + Sync>, cancel: so
             Ok(img) => {
                 let disp = display_copy(&img);
                 let anim = if ext == "gif" { load_gif(&path) } else { Vec::new() };
+                let k = 480.0 / img.width().max(img.height()).max(1) as f32;
+                let (w, h) = (((img.width() as f32 * k.min(1.0)) as u32).max(1), ((img.height() as f32 * k.min(1.0)) as u32).max(1));
+                let petite = if k < 1.0 { Some(image::imageops::thumbnail(&img, w, h)) } else { None };
+                let petite = petite.unwrap_or_else(|| img.clone());
                 let _ = tx.send(ImgMsg::Full(img, disp, anim));
+                wake();
+                let _ = tx.send(ImgMsg::Fond(petite));
             }
             Err(e) => {
                 let _ = tx.send(ImgMsg::Err(e));
@@ -179,6 +218,8 @@ struct PdfV {
     sac: crate::editor::SearchAc,
     /// Page dont copier le texte dès qu'il est extrait (fil)
     copy_page: Option<u32>,
+    /// Vignettes des pages (bande de A), rendues petites par le même fil
+    mini: HashMap<u32, TextureHandle>,
 }
 
 struct MedV {
@@ -218,6 +259,8 @@ struct MedV {
     moments_job: Option<crate::moments::CancelOnDrop>,
     /// Annule le calcul de la forme d'onde si l'onglet se ferme
     _peaks_job: crate::moments::CancelOnDrop,
+    /// Une image de la vidéo (vignette) : fond flou de A autour de la vidéo
+    fond_img: Option<Arc<image::RgbaImage>>,
 }
 
 enum View {
@@ -269,11 +312,13 @@ impl Tab {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Rail {
-    Edit,
-    Convert,
-    Info,
+/// Format de l'extrait (bouton à côté de « Extraire ») : copie sans réencodage (MP3, vidéo),
+/// coupe à l'image près (vidéo), ou conversion de la plage vers un format.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Extrait {
+    Copie,
+    Precis,
+    Vers(Target),
 }
 
 struct Job {
@@ -291,7 +336,25 @@ pub struct App {
     pub panels: bool,
     pub want_fullscreen: Option<bool>,
     pub fullscreen: bool,
-    rail: Rail,
+    /// Habillage du socle : thème, fond, verre, accent, onglet Apparence
+    pub hab: Habillage,
+    /// B « Table » (retoucher, convertir, planche contact) ; sinon A « Onde » (regarder)
+    pub table: bool,
+    /// Fenêtre Réglages (Apparence + lecteur) ouverte
+    reglages: bool,
+    /// Taille de la fenêtre en pixels (préparation du fond tiré du contenu), et dernier changement
+    pub px: (u32, u32),
+    px_vu: ((u32, u32), Instant),
+    /// Fond tiré du contenu (image, vidéo) : clé du fond imposé, travail en cours
+    fond_cle: Option<FondCle>,
+    fond_rx: Option<(FondCle, Receiver<socle::theme::fond::Calques>, socle::Cancel)>,
+    /// Vignettes du dossier (bande de A, planche contact de B)
+    planche: Option<table::Planche>,
+    /// Tailles des fichiers voisins (liste du dossier)
+    tailles: HashMap<PathBuf, u64>,
+    /// Proportion du rognage (index dans `table::RATIOS`)
+    ratio: usize,
+    extrait: Extrait,
     target: Option<Target>,
     opts: Opts,
     batch: bool,
@@ -303,19 +366,17 @@ pub struct App {
     pub drop_hover: bool,
     wake: Arc<dyn Fn() + Send + Sync>,
     last_move: Instant,
-    view_w: f32,
-    view_h: f32,
     pub title: String,
-    /// Panneau de droite forcé quand la fenêtre est étroite
-    rail_forced: bool,
-    /// Couleur de fond de la fenêtre (bandes autour de la vidéo)
-    pub clear: Color32,
     /// Compteur d'images vidéo nouvelles (mesure de fluidité)
     pub video_frames: u64,
     /// Fenêtre principale (parent des sous-fenêtres vidéo)
     pub parent_hwnd: Option<isize>,
     /// Zones d'interface posées sur la vidéo (barre du haut, toasts, menus), en points
     occl: Vec<Rect>,
+    /// Zones sur fond opaque (éditeur, page Word) : leur texte n'est pas détouré
+    pub nets: Vec<Rect>,
+    /// Commandes de A affichées à la dernière image (une vidéo en lecture les cache)
+    chrome: bool,
     /// Mise à jour disponible (bandeau), vérification en cours, installation en cours
     update: Option<crate::update::Release>,
     upd_rx: Option<Receiver<(bool, Result<Option<crate::update::Release>, String>)>>,
@@ -341,6 +402,17 @@ pub struct App {
 }
 
 /// État à rétablir quand l'aperçu rapide se ferme.
+/// Fond imposé : onglet, taille de la fenêtre, thème.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct FondCle {
+    tab: u64,
+    /// image utilisée (une vignette plus représentative peut remplacer la première)
+    img: usize,
+    w: u32,
+    h: u32,
+    sombre: bool,
+}
+
 struct Preview {
     path: PathBuf,
     /// Faux si le fichier était déjà ouvert : Échap ne ferme alors pas son onglet
@@ -352,16 +424,43 @@ struct Preview {
 }
 
 impl App {
-    pub fn new(ctx: &egui::Context, s: Settings) -> App {
-        let pal = theme::palette(s.dark);
-        // Gras pour les titres (Word, Markdown, sous-titres) ; pas d'emoji (13 Mo de RAM)
+    pub fn new(ctx: &egui::Context, mut s: Settings) -> App {
+        // Gras pour les titres (Word, Markdown, sous-titres) ; pas d'emoji (13 Mo de RAM).
+        // Segoe UI Black pour les titres et compteurs d'affiche de A.
         theme::install_fonts_with(ctx, theme::FontOptions { bold: true, ..Default::default() });
+        theme::install_display(ctx);
         if !crate::discret() {
             std::thread::spawn(crate::moments::prune_cache);
         }
-        theme::apply(ctx, &pal);
+        // Ancien bouton soleil / lune : « sombre » devient le thème choisi ; « clair » était le
+        // défaut, il laisse le thème suivre Windows.
+        if s.dark.take() == Some(true) {
+            s.apparence.get_or_insert_with(apparence_lecteur).theme.get_or_insert(socle::theme::ModeTheme::Sombre);
+        }
+        let mut app = s.apparence.clone().unwrap_or_else(apparence_lecteur);
+        crate::fond_de_test(&mut app);
+        let mut hab = Habillage::new(ctx, socle::theme::identite::LECTEUR, app, theme::system_dark(ctx));
+        if crate::discret() {
+            // règle n° 0 : rien dans les vrais dossiers (fonds, thèmes partagés, niveau du Centre)
+            hab.set_dossier_cache("LecteurUniverselTest");
+            let tmp = std::env::temp_dir().join("LecteurUniverselTest");
+            hab.set_dossier_socle(tmp.join("Socle"));
+            hab.set_fichier_centre(tmp.join("niveau-ecran.txt"));
+        }
+        let pal = *hab.palette();
         let c2 = ctx.clone();
         App {
+            hab,
+            table: false,
+            reglages: false,
+            px: (1280, 800),
+            px_vu: ((1280, 800), Instant::now()),
+            fond_cle: None,
+            fond_rx: None,
+            planche: None,
+            tailles: HashMap::new(),
+            ratio: 0,
+            extrait: Extrait::Copie,
             panels: true,
             pal,
             tabs: Vec::new(),
@@ -369,7 +468,6 @@ impl App {
             next_id: 1,
             want_fullscreen: None,
             fullscreen: false,
-            rail: Rail::Convert,
             target: None,
             opts: Opts::default(),
             batch: false,
@@ -380,13 +478,11 @@ impl App {
             drop_hover: false,
             wake: Arc::new(move || c2.request_repaint()),
             last_move: Instant::now(),
-            view_w: 1280.0,
-            view_h: 700.0,
-            rail_forced: false,
-            clear: Color32::BLACK,
             video_frames: 0,
             parent_hwnd: None,
             occl: Vec::new(),
+            nets: Vec::new(),
+            chrome: true,
             update: None,
             upd_rx: None,
             upd_hidden: false,
@@ -436,16 +532,39 @@ impl App {
         self.start_job(tr!("Mise à jour v{v}", v = r.version), move |pr| crate::update::install(&r, pr).map(|p| vec![p]));
     }
 
-    /// Réglages de test (captures automatiques) : LECTEUR_DARK, LECTEUR_RAIL=edit|info.
+    /// Réglages de test (captures automatiques) : LECTEUR_DARK=0|1, LECTEUR_TABLE (mode B),
+    /// LECTEUR_SCENE=crop|reglages|palette.
     pub fn test_env(&mut self, ctx: &egui::Context) {
         if let Ok(d) = std::env::var("LECTEUR_DARK") {
-            self.set_theme(ctx, d == "1");
+            self.hab.set_mode_theme(ctx, if d == "1" { socle::theme::ModeTheme::Sombre } else { socle::theme::ModeTheme::Clair });
+            let _ = self.hab.modifie();
         }
-        match std::env::var("LECTEUR_RAIL").as_deref() {
-            Ok("edit") => self.rail = Rail::Edit,
-            Ok("info") => self.rail = Rail::Info,
+        if std::env::var_os("LECTEUR_TABLE").is_some() {
+            self.set_table(true);
+        }
+        match std::env::var("LECTEUR_SCENE").as_deref() {
+            Ok("crop") => {
+                self.set_table(true);
+                if let Some(View::Image(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
+                    v.crop = true;
+                }
+                self.ratio = 3;
+            }
+            Ok("reglages") => self.reglages = true,
+            Ok("palette") => self.palette.open(),
             _ => {}
         }
+    }
+
+    /// La fenêtre Réglages est ouverte (une image déposée y devient le fond, pas un onglet).
+    pub fn reglages_ouverts(&self) -> bool {
+        self.reglages
+    }
+
+    /// Passe en B « Table » (retoucher) ou revient en A « Onde » (regarder).
+    pub fn set_table(&mut self, on: bool) {
+        self.table = on;
+        self.hab.vue(if on { "table" } else { "" });
     }
 
     /// Image vidéo à recopier dans la fenêtre : (rectangle en points, largeur, hauteur, pixels).
@@ -702,6 +821,7 @@ impl App {
                 _load: crate::moments::CancelOnDrop(img_cancel),
                 full: false,
                 disp: None,
+                fond_img: None,
             })),
             Kind::Text | Kind::Unknown => {
                 const MAX: usize = 8 << 20;
@@ -750,6 +870,7 @@ impl App {
                     focus_find: false,
                     sac: Default::default(),
                     copy_page: None,
+                    mini: HashMap::new(),
                 }))
             }
             // Word : lu dans un fil (un gros document ne bloque pas l'ouverture de l'onglet)
@@ -822,6 +943,7 @@ impl App {
                     moments_rx: None,
                     moments_job: None,
                     _peaks_job: crate::moments::CancelOnDrop(peaks_cancel),
+                    fond_img: None,
                 }))
             }
         };
@@ -946,15 +1068,10 @@ impl App {
         l
     }
 
-    fn set_theme(&mut self, ctx: &egui::Context, dark: bool) {
-        self.s.dark = dark;
-        self.pal = theme::palette(dark);
-        theme::apply(ctx, &self.pal);
-        for t in &mut self.tabs {
-            if let View::Image(v) = &mut t.view {
-                v.dirty = true;
-            }
-        }
+    /// Bascule clair / sombre (raccourci de l'ancien bouton soleil / lune).
+    fn toggle_theme(&mut self, ctx: &egui::Context) {
+        let m = if self.hab.sombre() { socle::theme::ModeTheme::Clair } else { socle::theme::ModeTheme::Sombre };
+        self.hab.set_mode_theme(ctx, m);
     }
 
     // ---------- Boucle ----------
@@ -1015,6 +1132,7 @@ impl App {
         }
         let mut new_frames = 0u64;
         let active = self.active;
+        let chrome = self.chrome;
         let preview_only = self.preview_only;
         for (i, t) in self.tabs.iter_mut().enumerate() {
             match &mut t.view {
@@ -1028,6 +1146,10 @@ impl App {
                     if let Some(rx) = &m.thumbs_rx {
                         while let Ok((i, img)) = rx.try_recv() {
                             let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+                            // une image du premier quart sert de fond flou à la vidéo (A)
+                            if m.fond_img.is_none() || i == m.thumbs.len() / 4 {
+                                m.fond_img = Some(Arc::new(img));
+                            }
                             if let Some(slot) = m.thumbs.get_mut(i) {
                                 *slot = Some(ctx.load_texture(format!("thumb{i}"), ci, TextureOptions::LINEAR));
                             }
@@ -1090,8 +1212,10 @@ impl App {
                         }
                     }
                     if p.playing() {
-                        // Affichage direct : la vidéo s'affiche seule, l'interface (temps, frise) peut aller moins vite.
-                        let ms = if p.hw_render { 40 } else if p.has_video { 12 } else { 120 };
+                        // Affichage direct : la vidéo s'affiche seule, l'interface (temps, frise) peut aller
+                        // moins vite ; rien à redessiner quand elle est cachée (A), sauf des sous-titres.
+                        let sous_titres = m.subs_on && m.subs.is_some();
+                        let ms = if p.hw_render && !chrome && !sous_titres { 250 } else if p.hw_render { 40 } else if p.has_video { 12 } else { 120 };
                         ctx.request_repaint_after(std::time::Duration::from_millis(ms));
                     } else if p.has_video && m.frame.is_none() {
                         ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -1099,6 +1223,7 @@ impl App {
                 }
                 View::Image(v) => {
                     let mut err = None;
+                    let mut fini = false;
                     if let Some(rx) = &v.pending {
                         while let Ok(m) = rx.try_recv() {
                             match m {
@@ -1116,12 +1241,16 @@ impl App {
                                     v.full = true;
                                     v.dirty = true;
                                 }
+                                ImgMsg::Fond(i) => {
+                                    v.fond_img = Some(Arc::new(i));
+                                    fini = true;
+                                }
                                 ImgMsg::Err(e) => err = Some(e),
                             }
                         }
-                        if v.full {
-                            v.pending = None;
-                        }
+                    }
+                    if fini {
+                        v.pending = None;
                     }
                     if let Some(e) = err {
                         t.view = View::Error(tr!("Image illisible : {e}", e = e));
@@ -1178,7 +1307,10 @@ impl App {
                                 v.pending.remove(&(index, width));
                                 let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
                                 let keep = v.tex.get(&index).map(|(w, _)| *w > width).unwrap_or(false);
-                                if !keep {
+                                if width <= MINI_PAGE {
+                                    // vignette de la bande des pages (A)
+                                    v.mini.insert(index, ctx.load_texture(format!("pdfmini{index}"), ci, TextureOptions::LINEAR));
+                                } else if !keep {
                                     v.tex.insert(index, (width, ctx.load_texture(format!("pdf{index}"), ci, TextureOptions::LINEAR)));
                                 }
                             }
@@ -1191,6 +1323,7 @@ impl App {
                     // Libère la mémoire des pages loin de la page courante
                     let cur = v.page;
                     v.tex.retain(|k, _| k.abs_diff(cur) <= 6);
+                    v.mini.retain(|k, _| k.abs_diff(cur) <= 40);
                 }
                 _ => {}
             }
@@ -1229,8 +1362,12 @@ impl App {
             self.active = if shift { (self.active + self.tabs.len() - 1) % self.tabs.len() } else { (self.active + 1) % self.tabs.len() };
         }
         if ctrl && pressed(Key::S) {
-            let is_text = matches!(self.tabs.get(self.active).map(|t| &t.view), Some(View::Text(_)));
-            self.save_current(if is_text { !shift } else { shift });
+            match self.tabs.get(self.active).map(|t| &t.view) {
+                Some(View::Text(_)) => self.save_current(!shift),
+                // son, vidéo : enregistrer l'extrait (format choisi à côté de « Extraire »)
+                Some(View::Media(_)) => self.extraire(),
+                _ => self.save_current(shift),
+            }
         }
         if ctrl && pressed(Key::Z) && !typing {
             self.undo_image();
@@ -1247,6 +1384,8 @@ impl App {
                     v.crop = false;
                     v.crop_rect = None;
                 }
+            } else if self.table && !typing {
+                self.set_table(false);
             } else if (self.preview.is_some() || self.preview_only) && !typing {
                 self.close_preview();
                 return;
@@ -1271,6 +1410,14 @@ impl App {
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
             self.panels = !self.panels;
+        }
+        // T : B « Table » (retoucher, convertir) ou retour à A « Onde »
+        if !ctrl && pressed(Key::T) && !self.tabs.is_empty() {
+            self.set_table(!self.table);
+        }
+        // Entrée : applique le rognage tracé
+        if pressed(Key::Enter) && matches!(self.tabs.get(self.active).map(|t| &t.view), Some(View::Image(v)) if v.crop && v.crop_rect.is_some()) {
+            self.edit_image("Rogner");
         }
         if pressed(Key::PageDown) {
             self.neighbour(ctx, 1);
@@ -1379,6 +1526,10 @@ impl App {
                 }
             }
             View::Pdf(v) => {
+                if ctrl && pressed(Key::F) {
+                    v.find_open = true;
+                    v.focus_find = true;
+                }
                 if pressed(Key::ArrowRight) || pressed(Key::ArrowDown) && ctrl {
                     v.scroll_to = Some((v.page + 1).min(v.pages.saturating_sub(1)));
                 }
@@ -1786,33 +1937,6 @@ fn load_gif(p: &Path) -> Vec<(ColorImage, f32)> {
         out.push((ColorImage::from_rgba_unmultiplied([buf.width() as usize, buf.height() as usize], buf.as_raw()), secs));
     }
     if out.len() < 2 { Vec::new() } else { out }
-}
-
-fn fmt_date(secs: i64) -> String {
-    // Date civile UTC → heure locale approximée via l'API Windows non nécessaire ici
-    let days = secs.div_euclid(86400);
-    let rem = secs.rem_euclid(86400);
-    let (y, m, d) = civil(days);
-    let (h, min) = (rem / 3600, (rem % 3600) / 60);
-    if socle::i18n::current() == "fr" {
-        format!("{d:02}/{m:02}/{y} {h:02}:{min:02} UTC")
-    } else {
-        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize - 1) % 12];
-        format!("{month} {d}, {y}, {h:02}:{min:02} UTC")
-    }
-}
-
-fn civil(z: i64) -> (i64, u32, u32) {
-    let z = z + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
 /// Copie une image dans le presse-papiers Windows (format DIB).

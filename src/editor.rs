@@ -98,6 +98,17 @@ pub struct EditState {
     sac: SearchAc,
 }
 
+impl EditState {
+    /// Ouvre la recherche (comme Ctrl+F).
+    pub fn open_find(&mut self) {
+        if !self.find_open {
+            self.sac.reset();
+        }
+        self.find_open = true;
+        self.focus_find = true;
+    }
+}
+
 /// Occurrences de `needle` dans `hay`, en indices de caractères (au plus 20 000).
 pub fn find_all(hay: &str, needle: &str, case: bool) -> Vec<(usize, usize)> {
     if needle.is_empty() {
@@ -201,12 +212,13 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let lk = Look { fg: p.text, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: false };
+            let choisi = |on: bool| Look { bg: if on { p.sel_bg } else { Color32::TRANSPARENT }, ..lk };
             if !st.find_open {
-                if ui.add(egui::Button::new(RichText::new(tr!("Rechercher   Ctrl+F")).size(12.5))).clicked() {
+                if icons::button(ui, Icon::Search, 28.0, lk, tr!("Rechercher (Ctrl+F)")).clicked() {
                     st.find_open = true;
                     st.focus_find = true;
                 }
-                if !read_only && ui.add(egui::Button::new(RichText::new(tr!("Remplacer   Ctrl+H")).size(12.5))).clicked() {
+                if !read_only && icons::button(ui, Icon::Edit, 28.0, lk, tr!("Remplacer (Ctrl+H)")).clicked() {
                     st.find_open = true;
                     st.replace_open = true;
                     st.focus_find = true;
@@ -254,7 +266,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                 if ui.add(egui::Button::new(RichText::new("Aa").size(12.5).strong()).selected(st.case)).on_hover_text(tr!("Respecter la casse")).clicked() {
                     st.case = !st.case;
                 }
-                if !read_only && ui.add(egui::Button::new(RichText::new(tr!("Remplacer")).size(12.5)).selected(st.replace_open)).clicked() {
+                if !read_only && icons::button(ui, Icon::Edit, 28.0, choisi(st.replace_open), tr!("Remplacer (Ctrl+H)")).clicked() {
                     st.replace_open = !st.replace_open;
                 }
                 if icons::button(ui, Icon::Close, 28.0, lk, tr!("Fermer (Échap)")).clicked() {
@@ -262,13 +274,10 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if is_md {
-                    let lab = if st.preview { tr!("Éditer   Ctrl+E") } else { tr!("Aperçu   Ctrl+E") };
-                    if ui.add(egui::Button::new(RichText::new(lab).size(12.5)).selected(st.preview)).clicked() {
-                        st.preview = !st.preview;
-                    }
+                if is_md && icons::button(ui, Icon::Eye, 28.0, choisi(st.preview), tr!("Aperçu Markdown (Ctrl+E)")).clicked() {
+                    st.preview = !st.preview;
                 }
-                if ui.add(egui::Button::new(RichText::new(tr!("Retour à la ligne")).size(12.5)).selected(*wrap)).clicked() {
+                if icons::button(ui, Icon::ListView, 28.0, choisi(*wrap), tr!("Retour à la ligne automatique")).clicked() {
                     *wrap = !*wrap;
                 }
                 if st.goto_open {
@@ -286,7 +295,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                         }
                         st.goto_open = false;
                     }
-                } else if ui.add(egui::Button::new(RichText::new(tr!("Ligne…   Ctrl+G")).size(12.5))).clicked() {
+                } else if icons::button(ui, Icon::ArrowDown, 28.0, lk, tr!("Aller à la ligne (Ctrl+G)")).clicked() {
                     st.goto_open = true;
                     st.focus_goto = true;
                 }

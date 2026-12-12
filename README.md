@@ -6,9 +6,11 @@
 Open almost any file — documents, images, audio, video, code — and convert it to another format in one click.
 Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg bundled: decoding and encoding are delegated to what Windows already ships (Media Foundation, Windows.Data.Pdf, WIC).
 
-> **English and French interface.** The app follows your Windows regional format (French if it is set to a French locale such as fr-FR, even when Windows itself is displayed in English). To switch, use the **⋯** menu or `Ctrl+K` › *Language*; no restart needed.
+> **English and French interface.** The app follows your Windows regional format (French if it is set to a French locale such as fr-FR, even when Windows itself is displayed in English). To switch, use `Ctrl+K` › *Language* or *Settings*; no restart needed.
 >
-> *En français : l'interface suit le format régional de Windows ; elle se change dans le menu ⋯.*
+> *En français : l'interface suit le format régional de Windows ; elle se change dans Ctrl+K › Réglages.*
+
+**Two ways to look at a file** (v0.6): **A, to watch** (default) — no panels, the content sits on your desktop picture (or on a blurred copy of the photo or video itself), with the file name in large type, the folder's files on the right and the controls below; **B, to edit** (`T`) — a large preview with handle-based cropping, a tool column, *Convert* and a contact sheet of the folder. *Settings* (`Ctrl+K`) choose the theme (dark, light or like Windows), the background, and the glass opacity and blur.
 
 ![Video trimming with the thumbnail timeline](docs/screenshots/video-trim.png)
 
@@ -21,9 +23,9 @@ Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg
 
 1. Go to [Releases](https://github.com/Desarrh/lecteur-universel/releases/latest) and download `Lecteur-vX.Y.Z-windows-x64.zip`.
 2. Unzip anywhere and run `lecteur-universel.exe`. Nothing to install.
-3. Optional: menu **⋯ › Add to Windows "Open with"** registers the app in Explorer's *Open with* menu (per-user, no admin rights).
+3. Optional: `Ctrl+K` › **Add to Windows "Open with"** (or *Settings*) registers the app in Explorer's *Open with* menu (per-user, no admin rights).
 
-**Automatic updates:** at start-up (at most once a day) the app asks GitHub for the latest release using Windows' built-in `curl.exe`. When a newer version exists, a banner offers *Install and restart*: the zip is downloaded to `%TEMP%` (only from github.com over HTTPS, and only if its SHA-256 matches the release), the running exe is renamed to `.old`, the new one takes its place and the app restarts. You can disable the daily check or check manually from the **⋯** menu.
+**Automatic updates:** at start-up (at most once a day) the app asks GitHub for the latest release using Windows' built-in `curl.exe`. When a newer version exists, a banner offers *Install and restart*: the zip is downloaded to `%TEMP%` (only from github.com over HTTPS, and only if its SHA-256 matches the release), the running exe is renamed to `.old`, the new one takes its place and the app restarts. You can disable the daily check or check manually from *Settings* or `Ctrl+K`.
 
 Requirements: Windows 10 or 11, x64.
 
@@ -40,29 +42,30 @@ Requirements: Windows 10 or 11, x64.
 
 Conversions follow a **hub graph** (inspired by ConvertX / VERT): every input decodes to a hub (raster image, PCM audio, frame sequence, document, text) and every output encodes from a hub, so available targets are derived automatically and adding a format means adding one decoder or one encoder (`src/convert.rs`).
 
-Results are saved next to the original (never overwritten) and can be **dragged** straight from the side panel into Explorer, Discord, an e-mail…
+Results are saved next to the original (never overwritten) and can be **dragged** straight from the *Convert* panel (view B) into Explorer, Discord, an e-mail…
 
 ## Quality of life
 
-- **Clean view**: files opened from Explorer show the content only; `Tab` toggles the panels, `F` / F11 full screen.
-- **Single instance with tabs**: opening another file adds a tab to the running window.
+- **Clean view**: view A shows the content with its title and controls; `Tab` leaves the content alone (the rest comes back when the mouse moves), `F` / F11 full screen. A playing video fills the window; its controls appear on pause or when the mouse moves.
+- **Single instance with tabs**: opening another file adds a tab to the running window (tab names in a line at the top; `Ctrl+Tab`, middle-click closes).
 - **Neighbour files**: `PgUp` / `PgDn` (or ← → on images) open the previous / next file of the folder.
 - **Resume**: video/audio position and PDF page are remembered; recent files on the home screen.
 - **Batch conversion**: apply a conversion to every open tab of the same type.
-- **Responsive layout**: below 900 px the side panel folds away; light (cream) and dark (navy) themes.
+- **Appearance**: dark, light or like Windows; desktop picture, Spotlight, your own image or plain background; glass opacity and blur (socle *habillage*).
 
 ### Shortcuts
 
 | Key | Action |
 |---|---|
-| Ctrl+K · F1 | command palette (every action, fuzzy search) · all shortcuts |
+| Ctrl+K · F1 | command palette (every action, fuzzy search; *Settings*) · all shortcuts |
+| T · Esc | view B (edit, convert, contact sheet) · back to view A |
 | Ctrl+F (video) | find a spoken line in the subtitles: blue marks on the timeline, Enter jumps to the next one |
 | N · Shift+N · E | next / previous highlight (sudden loud moments of a video longer than 20 s, orange marks) · export ±10 s around it |
 | Space / K | play / pause |
 | ← → (Shift: 1 s) · J / L | seek ±5 s · ±10 s |
 | ↑ ↓ · Home · Shift+Home | volume ±10 % · start · start of the selection |
 | , . | previous / next frame |
-| I / O (or [ ]) | trim start / end here — X: keep everything |
+| I / O (or [ ]) · Ctrl+S | trim start / end here — X: keep everything · save the clip (format chosen next to *Extract*) |
 | Media keys | play / pause, next / previous file — also from the Windows media flyout, even when the window is in the background |
 | Esc · Space (quick preview) | hide the preview opened with `--apercu` (separate instance that stays ready in the background, ← → open the neighbour file) |
 | C | capture the current video frame |
@@ -74,7 +77,7 @@ Results are saved next to the original (never overwritten) and can be **dragged*
 | PDF: ← → · + − | previous / next page · zoom |
 | Image: ← → · + − 0 1 | neighbour file · zoom (0 fit, 1 = 100 %) |
 | Ctrl+S · Ctrl+Shift+S | text/code: save the file · save a copy — images: save a copy · replace the original |
-| R / Shift+R · Ctrl+Z | rotate image · undo |
+| R / Shift+R · Ctrl+Z · Enter | rotate image · undo · apply the crop |
 
 ## Performance
 
@@ -82,7 +85,7 @@ Measured on the author's machine (Windows 11, NVIDIA GPU, 5120×1440 monitor), r
 
 | | |
 |---|---|
-| Executable | ~16 MB, single file, no dependencies |
+| Executable | ~16.5 MB, single file, no dependencies |
 | Start-up | 70 – 150 ms to first frame (measured with `LECTEUR_TRACE`) |
 
 | File open | Private RAM |
@@ -133,7 +136,7 @@ lecteur-universel --thumbs video.mp4                        # time the timeline 
 
 `--generer-tests` builds the test set used during development: images (a HEIC photo too when Windows' HEVC extension is installed), audio (mp3, wav, m4a, wma, flac), docx + pdf, 27 text/code files, short videos (one with a French `.srt` subtitle file), the 60 s game-like video with its subtitles and a synthetic video at your screen resolution (frame counter, sweeping bar, bouncing square, flash + beep every second, so stutter or A/V drift is obvious). It is not stored in the repository because of its size.
 
-Test switches (tests never disturb the user: the window is invisible and never takes the focus, sound is muted, settings are not written): `LECTEUR_SHOT=out.png` (+ `LECTEUR_SHOT_MS`, `LECTEUR_SIZE=800x560`, `LECTEUR_DARK`, `LECTEUR_RAIL`, `LECTEUR_PANELS`) renders and saves a screenshot, `LECTEUR_EVENTS="1000:move 30 780;1100:down;1300:move 300 780;1400:up"` replays mouse/keyboard input, `LECTEUR_FPS=1` prints rendering and decoding rates, `LECTEUR_TRACE=file` logs start-up steps. The full list is in [STACK.md](STACK.md) §5.
+Test switches (tests never disturb the user: the window is invisible and never takes the focus, sound is muted, settings are not written): `LECTEUR_SHOT=out.png` (+ `LECTEUR_SHOT_MS`, `LECTEUR_SIZE=800x560`, `LECTEUR_PPP=1.25`, `LECTEUR_DARK=0|1`, `LECTEUR_TABLE`, `LECTEUR_SCENE`, `LECTEUR_FOND`) renders and saves a screenshot, `LECTEUR_EVENTS="1000:move 30 780;1100:down;1300:move 300 780;1400:up"` replays mouse/keyboard input, `LECTEUR_FPS=1` prints rendering and decoding rates, `LECTEUR_TRACE=file` logs start-up steps. The full list is in [STACK.md](STACK.md) §5.
 
 ## Known limitations
 

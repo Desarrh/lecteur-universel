@@ -1,6 +1,6 @@
 # Lecteur universel — stack technique (document de référence)
 
-État vérifié dans le code de la **v0.4.3** (20/11/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
+État vérifié dans le code de la **v0.6.0** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
 
 **Vocabulaire**
 - **Socle** : la crate Rust commune aux applis egui de l'auteur (dépôt public `Desarrh/socle`). Elle fournit le thème, les icônes vectorielles, les composants (palette Ctrl+K, autocomplétion, toasts), le décodage d'images, l'instance unique, la mise à jour, les réglages, le journal de plantage et le mode test. C'est une bibliothèque compilée dans l'exe, pas une dépendance à l'exécution.
@@ -24,7 +24,7 @@ Sous Windows, ouvrir, retoucher un peu et convertir un fichier demande une appli
 ### Principes (moyens)
 - **Windows fait le travail** : Media Foundation, Windows.Data.Pdf et WIC ; aucun ffmpeg ni pdfium embarqué.
 - **Interface rendue sur le CPU** : le GPU ne sert qu'à la vidéo.
-- Même apparence que l'explorateur (thèmes crème et bleu nuit du socle). Interface en français.
+- Deux façons de voir un fichier : **A « Onde »** pour regarder (par défaut) et **B « Table »** pour retoucher et convertir (§4). Habillage du socle (fond d'image, verre, thème Sombre / Clair / Comme Windows). Interface en français et en anglais.
 
 ### Non-objectifs
 Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sortie WEBM, pas de pistes de sous-titres intégrées aux MKV/MP4, pas d'OCR dans la v0.4 (piste B8), pas d'installeur, pas de version macOS ou Linux.
@@ -36,7 +36,7 @@ Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sorti
 | Langage | Rust 1.99.1 (MSVC), édition 2024 |
 | UI | `egui` 0.37.0, `egui-winit` 0.37.0 (presse-papiers et liens), `winit` 0.30.13, `egui_extras` 0.37 (coloration syntaxique sans syntect) |
 | Rendu | **CPU** : `hdrshot-egui-backend` 0.2.0 (importé sous le nom `egui_software_backend`) + `softbuffer` 0.4.8 (affichage GDI) |
-| Socle | `socle` **v0.1.6** (git, tag épinglé ; sa version s'affiche dans le menu ⋯). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`. Sans `img-jxl` (voir §9) |
+| Socle | `socle` **v0.3.0** (git, tag épinglé ; sa version s'affiche dans Réglages). Features : `ui`, `images`, `img-exr`, `img-svg`, `img-wic`, `settings`, `crash`, `instance`, `update`, `testmode`, `habillage`. Sans `img-jxl` (voir §9) |
 | Vidéo | Media Foundation `IMFMediaEngine`, qui dessine **directement sur le GPU dans une sous-fenêtre** (`vidwin.rs`). Replis : décodage DXVA par D3D11 avec relecture CPU, puis décodage logiciel avec bitmap WIC |
 | Montage, conversion audio/vidéo | Media Foundation : Source Reader et Sink Writer, encodeurs H.264, AAC, MP3 et WMA de Windows |
 | PDF | Affichage : `Windows.Data.Pdf` (WinRT). Texte : `lopdf` 0.47. Écriture : générateur maison (`pdfgen.rs`, `flate2`) |
@@ -46,7 +46,7 @@ Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sorti
 | Données | `serde` / `serde_json` (réglages, cache des points forts, API de mise à jour) |
 | Windows | `windows` 0.62.2 (Win32, WinRT, D3D11), `windows-future` 0.3, `drag` 2.1.1 (glisser vers l'extérieur), `winresource` (icône de l'exe) |
 | Dépendances à l'exécution | Aucune. `curl.exe` (fourni avec Windows) sert aux mises à jour. Les codecs HEVC, AV1, HEIF, JPEG XL et RAW viennent des extensions du Microsoft Store |
-| Polices | `socle::theme::install_fonts_with(bold: true)` : Segoe UI, Segoe UI Bold, Consolas et Segoe UI Symbol en secours ; **pas** de Segoe UI Emoji (13 Mo de RAM évités) |
+| Polices | `socle::theme::install_fonts_with(bold: true)` : Segoe UI, Segoe UI Bold, Consolas et Segoe UI Symbol en secours ; `install_display` (Segoe UI Black : titres et compteurs de A, +0,9 Mo de RAM) ; **pas** de Segoe UI Emoji (13 Mo de RAM évités) |
 | Build | `cargo build --release` → `target\release\lecteur-universel.exe`, 15,7 Mo (lto="thin", strip). Par rapport à 12,0 Mo avant le socle : SVG +1,1, EXR +0,7, formats `images` +1,1, `ui` +0,35, `update` et `testmode` le reste. `--features dev` ajoute les outils de développement (§5). Le zip de release est construit dans `dist\` |
 
 ## 3. Architecture
@@ -57,7 +57,8 @@ Pas d'édition de PDF ni de Word (lecture et conversion seulement), pas de sorti
 |---|---|
 | `main.rs` | Boucle winit, rendu softbuffer, copie de la vidéo en mode CPU, plein écran, instance unique, aperçu rapide, modes en ligne de commande et modes de test (§5) |
 | `app.rs` | État : réglages, onglets et vues (`ImgV`, `TxtV`, `PdfV`, `MedV`, Word), chargement des fichiers, `tick()`, raccourcis clavier, actions (convertir, couper, capturer, enregistrer), mises à jour, autotest (`--features dev`) |
-| `app_ui.rs` | Tout le dessin : onglets, barre d'état, accueil, vues, **frise de montage**, barre de lecture, panneau Modifier / Convertir / Infos, toasts, vue épurée |
+| `app_ui.rs` | Dessin commun et **A « Onde »** : accueil, en-tête (dossier, titre, données), liste du dossier, onde, frise vidéo, bande d'images, page lue, éditeur, compteurs, commandes ; fond tiré du contenu ; Réglages ; toasts |
+| `app_b.rs` | **B « Table »** : aperçu (rognage à poignées), colonne d'outils, informations, Convertir (verre), planche contact ; vignettes du dossier (fil en priorité basse) ; frise de montage |
 | `commands.rs` | Palette **Ctrl+K** et aide **F1** : commandes selon l'onglet actif, exécution par identifiant |
 | `editor.rs` | Éditeur texte/code (recherche, remplacement, aller à la ligne, aperçu Markdown) ; `SearchAc`, l'autocomplétion des champs de recherche |
 | `kind.rs` | Type de fichier par extension, couleurs des pastilles, noms non encore utilisés, fichiers voisins, formatage des tailles et des durées |
@@ -98,14 +99,19 @@ Conversions : chaque format d'entrée est ramené à un **pivot**, d'où partent
 
 ## 4. Direction artistique
 
-Palette, polices, tailles, arrondis, icônes (≈ 100, grille 24, trait 1,8) et composants (`button`, `wide`, `trunc`, `section_header`, `segmented`, palette, toasts) viennent du **socle** (`socle::theme`, `socle::icons`, `socle::ui`) : les modifier change aussi l'explorateur et les autres applis.
+Habillage du socle (`socle::theme::Habillage`, identité `LECTEUR`) ; maquettes de référence : `C:\Dev\maquettes\lecteur3\` (code egui : `socle/examples/maquettes_lecteur3.rs`, dont les nombres sont repris, pour 1280 × 800 points).
 
-Propre au lecteur :
-- **Couleurs de la vue média** (`app_ui.rs`) : `LIGHT` `#F5EDDC` (icônes sur fond sombre), `BAR` `#0F1B2D` (barre de lecture en thème sombre et en plein écran), `MUTED_DARK` `#9FB0C8`, **`GOLD` `#F2B84B`** (sélection de coupe, poignées, bouton « Couper »). Bandes autour de la vidéo : `soft` en clair, `#0B1524` en sombre, noir en plein écran.
-- **Repères de la frise** : orange (`live`) pour les points forts (L2), bleu (`accent`) pour les phrases trouvées (L1).
-- **Pastilles de type** (`kind::color`) : image `#2F7D5B`, PDF et vidéo `#B5462F`, Word `#2E5E9E`, texte `#D9822B`, audio `#7A4FA0`.
-- **Dimensions** : barre d'onglets 42 px ; barre d'état 26 px ; panneau de droite 290 px (320 px à partir de 1300 px, replié sous 900 px) ; barre de lecture vidéo 166 px (temps 30, frise 62, transport 52).
-- **Règles** : placements exacts (`scope_builder` + `Rect`) pour que rien ne se chevauche ; tout libellé variable est tronqué avec « … » ; les infos-bulles portent les raccourcis ; jamais d'emoji dans les boutons.
+- **A « Onde » (regarder, par défaut)** : aucun panneau, le contenu domine et repose sur l'image nette (fond d'écran Windows par défaut, voile 0,32), verre invisible : les boutons n'ont pas de fond (trait au survol), chaque texte reçoit un fin contour (`contourer` du socle) sauf sur fond opaque (éditeur, page Word : `App::nets`). En haut : dossier (gras 13), **titre d'affiche** (Segoe UI Black 66, nom sans extension, réduit puis tronqué s'il est trop long), données techniques (Consolas 13) ; en haut à droite : Table, Ouvrir, Commandes, Plein écran (+ Fermer en aperçu) ; à droite la **liste du dossier** (numéro, nom, taille), en bas le **compteur d'affiche** (84 à 120) et les commandes. Onglets (s'il y en a plusieurs) en une ligne de texte tout en haut.
+  - **Son** : la forme d'onde traverse la fenêtre sur l'horizon de l'image (barres de 2,5 tous les 4 points, reflet en dessous), extrait entre crochets (temps, durée), tête de lecture, règle des temps.
+  - **Vidéo** : la vidéo occupe toute la fenêtre ; le reste n'apparaît qu'en pause ou au mouvement de la souris (2,5 s). En lecture GPU directe, ces zones sont découpées de la sous-fenêtre vidéo (`occl`) et laissent voir le fond, tiré d'une vignette de la vidéo (très floue). Frise de 12 images environ, crochets, points forts en triangles, règle.
+  - **Image** : la photo entière, nette, posée sur sa propre version très floue (fond imposé, préparé dans un fil) ; bande du dossier aux vraies proportions ; position « 3 / 15 » en grand.
+  - **Document** : la page lue en pleine hauteur ; à gauche la recherche et la bande des pages (vignettes rendues par le fil PDF à 64 px).
+  - **Texte, code** : l'éditeur sur une carte opaque.
+- **B « Table » (touche T, retour T ou Échap)** : grand aperçu sans cadre (rognage : dehors assombri, tiers, poignées d'angle blanches), colonne d'outils (34 × 34), nom en gras 36 + extension, données en Consolas, proportions du rognage en onglets typographiques, **Convertir : la seule surface de verre** (formats en onglets, réglages, taille avant → après réelle une fois converti, lot), **planche contact** du dossier (lignes justifiées, vraies proportions, fiches nettes pour ce qui n'est pas une image). Fond flou (vue « table » de l'Apparence).
+- **Accent** : ambre `#E8A33D` (A, `ModeAccent::Perso` par défaut), rouge `#E5533C` en B tant que l'utilisateur garde l'ambre ; repères : points forts en blanc (A) / `live` (B), phrases trouvées en accent.
+- **Boutons** : ceux des applis (aplat, arrondi du thème, principal en aplat d'accent) ; pas de pilules ni de halos.
+- **Réglages** (Ctrl+K › Réglages, ou Apparence) : onglet Apparence du socle (thème, fond, opacité et flou du verre, accent, animations ; depuis la v0.3.0 du socle : police, taille du texte, densité, coins, profil Nuit, thèmes partagés), langue, mises à jour, « Ouvrir avec », version. La liste du dossier suit la densité (`hab.densite()`), la carte de l'éditeur et le verre de Convertir les coins (`hab.arrondi()`). Les raccourcis du lecteur ne sont pas encore réglables (éditeur `socle::ui::raccourcis` non branché).
+- **Règles** : placements exacts (`Rect`) ; tout libellé variable est tronqué avec « … » ; icônes avec infobulles (raccourci entre parenthèses), pas de lignes d'aide ; jamais d'emoji.
 
 ## 5. Conventions
 
@@ -115,20 +121,20 @@ Propre au lecteur :
 |---|---|---|
 | Partout | Ctrl+O · Ctrl+W · Ctrl+Tab / Ctrl+Maj+Tab | ouvrir · fermer l'onglet · onglet suivant / précédent |
 | Partout | Ctrl+K · F1 | palette de commandes · tous les raccourcis |
-| Partout | Tab · F ou F11 · Échap | vue épurée · plein écran · sortir du plein écran |
+| Partout | T · Tab · F ou F11 · Échap | A « Onde » ↔ B « Table » · vue épurée (le contenu seul, le reste au mouvement de la souris) · plein écran · sortir du plein écran, du rognage, de B |
 | Partout | PgPréc / PgSuiv | fichier voisin du dossier |
 | Partout | touches multimédia | lecture / pause, fichier suivant / précédent, même quand la fenêtre est en arrière-plan (SMTC) |
 | Audio, vidéo | Espace ou K | lecture / pause |
 | Audio, vidéo | ← → (Maj : ±1 s) · J / L | ±5 s · ±10 s |
 | Audio, vidéo | ↑ ↓ · Début · Maj+Début | volume ±10 % · début · début de la sélection |
 | Vidéo | , . | image vidéo précédente / suivante |
-| Audio, vidéo | I / O (ou [ ]) · X | début / fin de coupe ici · tout garder |
+| Audio, vidéo | I / O (ou [ ]) · X · Ctrl+S | début / fin de coupe ici · tout garder · enregistrer l'extrait (format choisi à côté de « Extraire ») |
 | Vidéo | C · V · G / H | capture PNG · sous-titres oui / non · décalage des sous-titres −/+ 0,1 s |
 | Vidéo | Ctrl+F | **L1** : chercher une phrase dans les sous-titres ; Entrée / Maj+Entrée = réplique suivante / précédente |
 | Vidéo | N · Maj+N · E | **L2** : point fort suivant / précédent · exporter ±10 s autour |
 | Pilule de vitesse | clic · clic droit · double-clic | plus vite · moins vite · 1× |
 | Image | ← → · + − 0 1 · R / Maj+R · Ctrl+Z | fichier voisin · zoom (0 ajusté, 1 = 100 %) · pivoter · annuler |
-| Image | Ctrl+S · Ctrl+Maj+S | enregistrer une copie · remplacer l'original |
+| Image | Ctrl+S · Ctrl+Maj+S · Entrée | enregistrer une copie · remplacer l'original · appliquer le rognage |
 | Texte, code | Ctrl+S · Ctrl+Maj+S | enregistrer le fichier · enregistrer une copie |
 | Texte, code | Ctrl+F · Ctrl+H · Ctrl+G · Ctrl+E | rechercher · remplacer · aller à la ligne · aperçu Markdown |
 | PDF | Ctrl+F · ← → · + − | rechercher · page précédente / suivante · zoom |
@@ -138,7 +144,7 @@ Propre au lecteur :
 La référence vivante est l'aide **F1** (générée par `commands.rs`) ; ce tableau et celui du README la résument. Ctrl+S n'a pas le même sens pour une image et un texte : pour une image, l'action sûre (une copie) est la plus simple à taper ; pour un texte, on enregistre son propre fichier.
 
 ### Réglages et données
-- `%APPDATA%\lecteur-universel\settings.json` (`socle::settings`, écriture atomique, `#[serde(default)]`) : thème, récents, positions de reprise (au plus 300, la moins récemment utilisée est retirée), taille de la fenêtre, volume, panneau masqué, mise à jour automatique, palette récente, recherches récentes. Écrit 300 ms après le dernier changement (au plus tard 2 s après le premier), sur un fil (`socle::settings::Saver`, erreur affichée en toast), et une dernière fois à la fermeture ; jamais par l'aperçu ni en test.
+- `%APPDATA%\lecteur-universel\settings.json` (`socle::settings`, écriture atomique, `#[serde(default)]`) : apparence (`socle::theme::Apparence` : thème, fonds de A et de B, verre, accent ; absente = celle du lecteur ; l'ancien thème sombre y est converti une fois), récents, positions de reprise (au plus 300, la moins récemment utilisée est retirée), taille de la fenêtre, volume, mise à jour automatique, palette récente, recherches récentes. Écrit 300 ms après le dernier changement (au plus tard 2 s après le premier), sur un fil (`socle::settings::Saver`, erreur affichée en toast), et une dernière fois à la fermeture ; jamais par l'aperçu ni en test.
 - **Sauvegardes** : avant chaque remplacement d'un original, une copie horodatée va dans `Documents\Lecteur universel\Sauvegardes` ; si la copie échoue, rien n'est remplacé. Les sauvegardes de plus de 30 jours sont supprimées sans prévenir (pas de limite de taille du dossier). Aucune sauvegarde si rien n'a changé. L'écriture du nouveau fichier est atomique (fichier temporaire puis renommage).
 - Cache des points forts : `%LOCALAPPDATA%\lecteur-universel\points-forts`, purgé au démarrage (plus de 90 jours, 20 Mo au plus).
 - Journal de plantage : `%APPDATA%\lecteur-universel\crash.log` (socle), signalé par un toast au lancement suivant.
@@ -152,8 +158,8 @@ La référence vivante est l'aide **F1** (générée par `commands.rs`) ; ce tab
 - Avec `--features dev` seulement : `--selftest <dossier>` (14 scénarios), `--cut rapide|precis|720p <fichier> <début> <fin> <sortie>`, `--generer-tests <dossier> [largeur hauteur ips secondes]`, `--generer-partie <dossier>` (vidéo de jeu de 60 s avec trois explosions et ses sous-titres), `--thumbs <vidéo>` (mesure des vignettes).
 
 ### Mode test et variables
-- **Mode discret** (règle n°0), automatique avec `LECTEUR_SHOT`, `LECTEUR_SOLO`, `LECTEUR_DISCRET` ou `SOCLE_TEST` : fenêtre invisible et jamais active (`socle::testmode`), son coupé, réglages jamais écrits, pas de vérification de mise à jour, noms d'instance factices (`LECTEUR_TUBE=<suffixe>`).
-- `LECTEUR_SHOT=<png>` (capture du rendu après `LECTEUR_SHOT_MS`, 2 500 par défaut, puis sortie ; état dans `<png>.txt`) · `LECTEUR_EVENTS` (actions injectées dans egui, jamais dans Windows) · `LECTEUR_SIZE`, `LECTEUR_PANELS`, `LECTEUR_RAIL`, `LECTEUR_DARK` · `LECTEUR_TRACE=<fichier>` (étapes du démarrage en ms, pid) · `LECTEUR_FPS` · `LECTEUR_GPU=0|relecture` (forcer un mode vidéo) · `LECTEUR_PDF_TEXTE` (extraire le texte PDF à l'ouverture).
+- **Mode discret** (règle n°0), automatique avec `LECTEUR_SHOT`, `LECTEUR_SOLO`, `LECTEUR_DISCRET` ou `SOCLE_TEST` : fenêtre invisible et jamais active (`socle::testmode`), son coupé, réglages ni lus ni écrits (ceux par défaut : aucun fichier récent de l'utilisateur dans une capture), cache des fonds dans `%LOCALAPPDATA%\LecteurUniverselTest`, pas de vérification de mise à jour, noms d'instance factices (`LECTEUR_TUBE=<suffixe>`).
+- `LECTEUR_SHOT=<png>` (capture du rendu après `LECTEUR_SHOT_MS`, 2 500 par défaut, puis sortie ; état dans `<png>.txt`) · `LECTEUR_EVENTS` (actions injectées dans egui, jamais dans Windows) · `LECTEUR_SIZE`, `LECTEUR_PPP=1.25` (pixels par point, comme les maquettes), `LECTEUR_PANELS`, `LECTEUR_DARK=0|1`, `LECTEUR_TABLE` (B), `LECTEUR_SCENE=crop|reglages|palette`, `LECTEUR_FOND` / `LECTEUR_FOND_B` (image de fond de A / B ; sinon des fonds fournis avec Windows, jamais celui de l'utilisateur) · `LECTEUR_TRACE=<fichier>` (étapes du démarrage en ms, pid) · `LECTEUR_FPS` · `LECTEUR_GPU=0|relecture` (forcer un mode vidéo) · `LECTEUR_PDF_TEXTE` (extraire le texte PDF à l'ouverture).
 
 ### Protocole d'instance
 Un autre programme passe par l'exe (`lecteur-universel.exe --apercu <fichier>`), qui transmet en moins d'1 ms et gère la course au démarrage. Le format interne du tube (`\\.\pipe\<Nom>-<USERNAME>-s<session>-socle-v2`, message `SOCLE1` + arguments séparés par `\0`) appartient au socle et peut changer.
@@ -218,8 +224,24 @@ Commentaires et messages en français ; fonctions de dessin libres (`fn draw_x(u
 - **Moteur vidéo dans le processus** : la fenêtre de travail ne rend jamais le pilote graphique ; piste : un processus enfant jetable pour la vidéo (coûts : protocole, focus, plein écran).
 - **Texte de plus de 8 Mo** : lecture seule ; piste : texte par morceaux et mise en page des seules lignes visibles.
 
+### Mesures v0.6.0 (12/12/2026)
+Même méthode avant (v0.5.1) / après (v0.6.0) : mode discret, fenêtre 1280 × 800, réglages par défaut (APPDATA vide), essais entrelacés, 3 essais, médiane ; machine chargée (≈ 75 % de processeur pris par d'autres programmes), d'où des écarts de 80 à 1 100 ms entre essais.
+
+| | v0.5.1 | v0.6.0 |
+|---|---|---|
+| 1re image : photo.jpg | 128 ms | 160 ms |
+| 1re image : vidéo 1080p | 139 ms | 169 ms |
+| 1re image : MP3 | 117 ms | 103 ms |
+| 1re image : accueil | 178 ms | 241 ms |
+| Processeur au repos (15 s, image ouverte) | 0 ms | 0 ms |
+| Mémoire privée : image / accueil / MP3 | 44 / 22 / 33 Mo | 54 / 31 / 38 Mo |
+| Exe | 15,56 Mo | 16,98 Mo |
+
+Les écarts de démarrage restent dans le bruit de la machine ; la 1re image de A coûte un peu plus (titres et compteurs en Segoe UI Black). +9 Mo au repos : police d'affiche, calques du fond (image nette en pleine résolution), vignettes du dossier. Pendant la lecture d'une vidéo (GPU direct), l'interface cachée n'est redessinée que 4 fois par seconde (25 avant).
+
 ### Dette
-- `app_ui.rs` et `app.rs` font environ 2 000 lignes chacun ; un fichier par vue (`view_image.rs`, `view_media.rs`…) les allégerait.
+- `app_ui.rs` (≈ 2 200 lignes) et `app_b.rs` : un fichier par type de vue les allégerait.
+- Raccourcis du lecteur non réglables (éditeur du socle v0.3.0 à brancher).
 - `vidwin` et `smtc` restent copiés entre le lecteur et Tube (candidats pour le socle).
 - L'enregistrement (`save_current`) tourne sur le fil principal : à passer en travail de fond.
 - La liste des conversions possibles était recopiée dans l'explorateur ; `--formats` (v0.4.2) permet de l'interroger, l'explorateur garde sa liste en repli.

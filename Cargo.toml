@@ -1,6 +1,6 @@
 [package]
 name = "lecteur-universel"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 description = "Lightweight universal file viewer and converter for Windows"
 license = "GPL-3.0-or-later"
@@ -34,7 +34,7 @@ windows = { version = "0.62", features = [
   "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
   "Win32_Media_MediaFoundation", "Win32_Graphics_Imaging", "Win32_Graphics_Dxgi_Common",
   "Win32_System_WinRT", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_Registry",
-  "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_IO", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader",
+  "Win32_Security", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Time", "Win32_System_IO", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader",
 ] }
 windows-core = "0.62"
 windows-future = "0.3"
@@ -42,7 +42,7 @@ lopdf = { version = "0.47.0", default-features = false }
 # Socle commun des applis (thème, icônes, palette Ctrl+K, autocomplétion, images, instance unique,
 # mise à jour, réglages, plantages, mode test). En local, .cargo/config.toml pointe vers ../socle.
 # Sans img-jxl (+2,2 Mo) : le JPEG XL passe par WIC (extension « JPEG XL » du Microsoft Store).
-socle = { git = "https://github.com/Desarrh/socle", tag = "v0.1.8", default-features = false, features = ["ui", "images", "img-exr", "img-svg", "img-wic", "settings", "crash", "instance", "update", "testmode"] }
+socle = { git = "https://github.com/Desarrh/socle", tag = "v0.3.0", default-features = false, features = ["ui", "images", "img-exr", "img-svg", "img-wic", "settings", "crash", "instance", "update", "testmode", "habillage"] }
 
 [profile.dev.package."*"]
 opt-level = 2

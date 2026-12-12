@@ -19,11 +19,14 @@ impl App {
         v.push(Command::new("prev", tr!("Fichier précédent du dossier")).group(f).keys("PgPréc").icon(Icon::Back).enabled(has));
         v.push(Command::new("openwith", tr!("Ajouter à « Ouvrir avec » de Windows")).group(f));
         v.push(Command::new("update", tr!("Vérifier les mises à jour")).group(f).icon(Icon::Refresh));
+        v.push(Command::new("autoupdate", if self.s.no_auto_update { tr!("Vérifier les mises à jour chaque jour : activer") } else { tr!("Vérifier les mises à jour chaque jour : couper") }).group(f).icon(Icon::Clock));
         let g = tr!("Vue");
-        v.push(Command::new("theme", if self.s.dark { tr!("Thème clair") } else { tr!("Thème sombre") }).group(g).icon(if self.s.dark { Icon::Sun } else { Icon::Moon }));
+        let sombre = self.hab.sombre();
+        v.push(Command::new("table", if self.table { tr!("Regarder (A)") } else { tr!("Retoucher, convertir (B)") }).group(g).keys("T").icon(if self.table { Icon::Eye } else { Icon::Crop }).enabled(has));
+        v.push(Command::new("theme", if sombre { tr!("Thème clair") } else { tr!("Thème sombre") }).group(g).icon(if sombre { Icon::Sun } else { Icon::Moon }));
         v.push(Command::new("clean", tr!("Vue épurée / normale")).group(g).keys("Tab").icon(Icon::Clean).enabled(has));
         v.push(Command::new("full", tr!("Plein écran")).group(g).keys("F").icon(Icon::Fullscreen).enabled(has));
-        v.push(Command::new("rail", tr!("Panneau Modifier / Convertir / Infos")).group(g).icon(Icon::Panel).enabled(has));
+        v.push(Command::new("reglages", tr!("Réglages…")).group(g).icon(Icon::Settings));
         v.push(Command::new("help", tr!("Tous les raccourcis")).group(g).keys("F1").icon(Icon::Keyboard));
         match kind {
             Some(Kind::Image) => {
@@ -51,6 +54,8 @@ impl App {
                 v.push(Command::new("in", tr!("Début de la coupe ici")).group(tr!("Montage")).keys("I").icon(Icon::MarkIn));
                 v.push(Command::new("out", tr!("Fin de la coupe ici")).group(tr!("Montage")).keys("O").icon(Icon::MarkOut));
                 v.push(Command::new("keepall", tr!("Tout garder (annuler la sélection)")).group(tr!("Montage")).keys("X"));
+                v.push(Command::new("loop", tr!("Boucle sur la sélection")).group(tr!("Montage")).icon(Icon::Loop));
+                v.push(Command::new("extract", tr!("Extraire la sélection")).group(tr!("Montage")).keys("Ctrl+S").icon(Icon::Scissors));
                 v.push(Command::new("cut_fast", tr!("Couper la sélection (rapide)")).group(tr!("Montage")).icon(Icon::Scissors));
                 v.push(Command::new("cut_exact", tr!("Couper la sélection (précis)")).group(tr!("Montage")).icon(Icon::Scissors));
                 if kind == Some(Kind::Video) {
@@ -71,6 +76,7 @@ impl App {
             }
         }
         v.extend(socle::i18n::commands());
+        v.extend(self.hab.commandes());
         v
     }
 
@@ -78,6 +84,14 @@ impl App {
         if let Some(code) = socle::i18n::run_command(id) {
             self.s.langue = code.into();
             return;
+        }
+        match self.hab.executer(ctx, id) {
+            Some(socle::theme::Retour::OuvrirApparence) => {
+                self.reglages = true;
+                return;
+            }
+            Some(socle::theme::Retour::Fait) => return,
+            None => {}
         }
         match id {
             "open" => {
@@ -92,14 +106,16 @@ impl App {
                 Err(e) => self.toasts.error(e),
             },
             "update" => self.check_updates(true),
-            "theme" => self.set_theme(ctx, !self.s.dark),
+            "theme" => self.toggle_theme(ctx),
+            "table" => self.set_table(!self.table),
+            "reglages" => self.reglages = true,
+            "autoupdate" => self.s.no_auto_update = !self.s.no_auto_update,
+            "extract" => self.extraire(),
             "clean" => self.panels = !self.panels,
             "full" => self.want_fullscreen = Some(!self.fullscreen),
-            "rail" => self.s.hide_rail = !self.s.hide_rail,
             "help" => self.help_open = true,
             "crop" => {
-                self.panels = true;
-                self.s.hide_rail = false;
+                self.set_table(true);
                 if let Some(View::Image(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
                     v.crop = true;
                     v.crop_rect = None;
@@ -152,6 +168,12 @@ impl App {
         }
         if id == "keepall" {
             t.sel = (None, None);
+            return;
+        }
+        if id == "loop" {
+            if let View::Media(m) = &mut t.view {
+                m.loop_sel = !m.loop_sel;
+            }
             return;
         }
         let moments: Vec<f64> = match &t.view {
