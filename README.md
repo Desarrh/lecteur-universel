@@ -2,6 +2,8 @@
 
 **[⬇ Télécharger lecteur-universel.exe / Download](https://github.com/Desarrh/lecteur-universel/releases/latest/download/lecteur-universel.exe)** (Windows 10/11, x64)
 
+Part of [Copper](https://github.com/Desarrh/copper), a set of small Windows apps · [Viewer page with screenshots](https://github.com/Desarrh/copper/blob/main/docs/lecteur.md)
+
 **A lightweight universal file viewer, editor and converter for Windows, written in Rust.**
 Open almost any file — documents, images, audio, video, code — and convert it to another format in one click.
 Small single `.exe` (~16 MB), instant start-up, no runtime to install, no ffmpeg bundled: decoding and encoding are delegated to what Windows already ships (Media Foundation, Windows.Data.Pdf, WIC).
