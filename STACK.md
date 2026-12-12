@@ -1,6 +1,6 @@
 # Lecteur universel — stack technique (document de référence)
 
-État vérifié dans le code de la **v0.6.1** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
+État vérifié dans le code de la **v0.6.2** (12/12/2026) : versions dans `Cargo.toml`, comportements dans `src/`. L'étude initiale (choix des API) est dans [ETUDE-STACK.md](ETUDE-STACK.md) ; ce fichier-ci fait foi.
 
 **Vocabulaire**
 - **Socle** : la crate Rust commune aux applis egui de l'auteur (dépôt public `Desarrh/socle`). Elle fournit le thème, les icônes vectorielles, les composants (palette Ctrl+K, autocomplétion, toasts), le décodage d'images, l'instance unique, la mise à jour, les réglages, le journal de plantage et le mode test. C'est une bibliothèque compilée dans l'exe, pas une dépendance à l'exécution.
@@ -241,6 +241,9 @@ Les écarts de démarrage restent dans le bruit de la machine ; la 1re image de 
 
 ### Mesures v0.6.1 (12/12/2026)
 Même méthode, 5 essais, ordre alterné et 3 s entre deux lancements (le pilote graphique d'une vidéo met du temps à se fermer) ; machine très chargée par d'autres programmes (90 à 100 % du processeur), donc à relire avec prudence. Médianes v0.5.1 → v0.6.1 : photo 115 → 120 ms, vidéo 274 → 376 ms (essais de 190 à 545 ms des deux côtés), son 250 → 294 ms, accueil 142 → 98 ms ; repos 0 ms ; RAM photo 44 → 54 Mo ; exe 15,56 → 17,14 Mo. Dans un creux de charge (trace `LECTEUR_TRACE`, 3 lancements chacun) : 1re image photo 58 / 62 ms, vidéo 102 / 91 ms, accueil 57 / 58 ms (v0.5.1 / v0.6.1). La 1re image elle-même coûte 12 à 20 ms (egui 5 à 10, rendu 5 à 8, fond 1).
+
+### Mesures v0.6.2 (12/12/2026)
+Segoe UI Black lue juste après la 1re image (le gras la remplace pendant cette image), dossier lu à la 2e image (liste, bande). 10 essais intercalés v0.5.1 / v0.6.1 / v0.6.2, mode discret, 1280 × 800, réglages par défaut, machine chargée par d'autres programmes (27 à 100 %) ; médianes de la 1re image, depuis le lancement : photo 71 / 68 / 64 ms, vidéo 74 / 83 / 93 ms, son 96 / 98 / 96 ms, accueil 62 / 55 / 54 ms. Temps propre à la 1re image (de « fichier chargé » à l'image affichée, moins sensible à la charge) : photo 18 / 22 / 17 ms, vidéo 15 / 16 / 17 ms, son 24 / 23 / 22 ms, accueil 16 / 12 / 12 ms. Décomposition sur 10 lancements alternés v0.5.1 / v0.6.2 : vidéo 69,8 / 69,4 ms (fenêtre 23, Media Foundation 13, 1re image 13,2 / 14,6) ; son 72,8 / 68,4 ms (1re image 19,2 / 15,6).
 
 ### Dette
 - `app_ui.rs` (≈ 2 200 lignes) et `app_b.rs` : un fichier par type de vue les allégerait.

@@ -278,6 +278,9 @@ impl Runner {
                 socle::update::confirm_started();
             }
         }
+        if self.first_paints == 0 {
+            app.installer_affiche(&self.ctx);
+        }
         if self.first_paints < 3 {
             self.first_paints += 1;
             trace(&format!(

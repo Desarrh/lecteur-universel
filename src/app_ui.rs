@@ -20,8 +20,12 @@ pub(super) fn f(s: f32) -> FontId {
 pub(super) fn fb(s: f32) -> FontId {
     FontId::new(s, theme::bold())
 }
+/// Segoe UI Black (titres et compteurs d'affiche), chargée juste après la 1re image (la 1re
+/// image n'attend ni sa lecture ni sa préparation) ; d'ici là, le gras.
+pub(crate) static AFFICHE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(super) fn fd(s: f32) -> FontId {
-    FontId::new(s, theme::display())
+    if AFFICHE.load(std::sync::atomic::Ordering::Relaxed) { FontId::new(s, theme::display()) } else { FontId::new(s, theme::bold()) }
 }
 pub(super) fn mono(s: f32) -> FontId {
     FontId::monospace(s)
@@ -288,6 +292,11 @@ impl App {
         self.draw_reglages(&ctx);
         self.draw_palette(&ctx);
         self.run_acts(&ctx, acts);
+        if self.dessins == 0 {
+            // liste du dossier et police d'affiche à l'image suivante
+            ctx.request_repaint();
+        }
+        self.dessins += 1;
     }
 
     /// Fond tiré du contenu en A : l'image elle-même (très floue) sous une photo, une image de
@@ -771,7 +780,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn liste(&mut self, ui: &Ui, lx0: f32, x1: f32, y0: f32, max_rows: usize, nb: &[PathBuf], cur: Option<usize>, acts: &mut Vec<Act>) -> Rect {
         let p = self.pal;
-        if nb.len() < 2 || max_rows < 2 {
+        if nb.len() < 2 || max_rows < 2 || self.dessins == 0 {
             return Rect::NOTHING;
         }
         let ci = cur.unwrap_or(0);
@@ -844,7 +853,8 @@ impl App {
             // une image de plus pour cacher le reste quand la souris s'arrête (rien au repos)
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f32(2.55 - depuis));
         }
-        let nb = self.neighbours(self.active);
+        // 1re image : sans lire le dossier (la liste arrive à l'image suivante)
+        let nb = if self.dessins == 0 { Arc::default() } else { self.neighbours(self.active) };
         let pos = nb.iter().position(|q| *q == self.tabs[self.active].path);
         let busy_err = matches!(self.tabs[self.active].view, View::Error(_));
         if busy_err {
@@ -1223,7 +1233,11 @@ impl App {
         self.bande(ui, la.x0, la.x1, strip_y, strip_h, nb, pos, acts);
         // bas : position, outils, conversion
         let total = nb.len().max(1);
-        let cpt = self.compteur(ui, la, la.y(748.0), &format!("{}", pos.map_or(1, |i| i + 1)), 96.0, &format!("/ {total}"));
+        let cpt = if nb.is_empty() {
+            Rect::from_min_size(pos2(la.x0, la.y(748.0) - 90.0 * la.k), vec2(60.0 * la.k, 90.0 * la.k))
+        } else {
+            self.compteur(ui, la, la.y(748.0), &format!("{}", pos.map_or(1, |i| i + 1)), 96.0, &format!("/ {total}"))
+        };
         let ym = cpt.center().y + 6.0;
         let mut x = cpt.right() + 120.0 * la.k;
         let ico = |ui: &Ui, x: &mut f32, id: &str, ic: Icon, info: &str| -> bool {

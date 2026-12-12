@@ -434,6 +434,8 @@ pub struct App {
     pub nets: Vec<Rect>,
     /// Commandes de A affichées à la dernière image (une vidéo en lecture les cache)
     chrome: bool,
+    /// Images dessinées (la 1re ne lit pas le dossier : liste et bande arrivent à la 2e)
+    dessins: u64,
     /// Raccourcis réglables (rebâtis quand la langue ou les réglages changent)
     pub(crate) touches: Vec<socle::ui::raccourcis::Entree>,
     touches_cle: (&'static str, std::collections::BTreeMap<String, String>),
@@ -488,7 +490,6 @@ impl App {
         // Gras pour les titres (Word, Markdown, sous-titres) ; pas d'emoji (13 Mo de RAM).
         // Segoe UI Black pour les titres et compteurs d'affiche de A.
         theme::install_fonts_with(ctx, theme::FontOptions { bold: true, ..Default::default() });
-        theme::install_display(ctx);
         if !crate::discret() {
             std::thread::spawn(crate::moments::prune_cache);
         }
@@ -543,6 +544,7 @@ impl App {
             occl: Vec::new(),
             nets: Vec::new(),
             chrome: true,
+            dessins: 0,
             touches: Vec::new(),
             touches_cle: ("", std::collections::BTreeMap::new()),
             update: None,
@@ -615,6 +617,14 @@ impl App {
             Ok("reglages") => self.reglages = true,
             Ok("palette") => self.palette.open(),
             _ => {}
+        }
+    }
+
+    /// Après la 1re image : Segoe UI Black pour les titres d'affiche (lue sur disque à ce moment).
+    pub fn installer_affiche(&self, ctx: &egui::Context) {
+        if !ui::AFFICHE.load(Ordering::Relaxed) && theme::install_display(ctx) {
+            ui::AFFICHE.store(true, Ordering::Relaxed);
+            ctx.request_repaint();
         }
     }
 
