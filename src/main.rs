@@ -12,6 +12,8 @@ mod moments;
 mod montage;
 mod pdfgen;
 mod smtc;
+#[cfg(feature = "capture")]
+mod seq;
 mod subs;
 #[cfg(feature = "dev")]
 mod testgen;
@@ -103,6 +105,8 @@ struct Runner {
     first_paints: u32,
     prof: (f64, f64, f64),
     eng: (u64, u64),
+    #[cfg(feature = "capture")]
+    seq: Option<seq::Seq>,
 }
 
 impl Runner {
@@ -126,6 +130,10 @@ impl Runner {
                 ["move", x, y] => {
                     self.script_pos = egui::pos2(x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0));
                     raw.events.push(egui::Event::PointerMoved(self.script_pos));
+                    #[cfg(feature = "capture")]
+                    if let Some(s) = self.seq.as_mut() {
+                        s.note(now_ms, &cmd, self.script_pos, self.ctx.pixels_per_point());
+                    }
                 }
                 ["down"] | ["up"] => raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: parts[0] == "down", modifiers: Default::default() }),
                 ["key", k] | ["ctrl", k] | ["shift", k] => {
@@ -146,6 +154,10 @@ impl Runner {
                 ["release"] => raw.events.push(egui::Event::ModifiersChanged(Default::default())),
                 ["text", ..] => raw.events.push(egui::Event::Text(cmd["text ".len()..].to_string())),
                 _ => {}
+            }
+            #[cfg(feature = "capture")]
+            if let Some(s) = self.seq.as_mut().filter(|_| parts.first() != Some(&"move")) {
+                s.note(now_ms, &cmd, pos, self.ctx.pixels_per_point());
             }
         }
         if !self.script.is_empty() {
@@ -233,6 +245,15 @@ impl Runner {
             let px: &mut [[u8; 4]] = bytemuck::cast_slice_mut(&mut buf[..]);
             let mut target = BufferMutRef::new(px, w.get() as usize, h.get() as usize);
             gfx.renderer.render(&mut target, &prims, &tdelta, out.pixels_per_point);
+        }
+        // Captures (--features capture) : LECTEUR_SEQ=dossier écrit chaque image différente, horodatée.
+        #[cfg(feature = "capture")]
+        if let Some(s) = self.seq.as_mut() {
+            if s.image(&buf, w.get(), h.get(), now_ms, app.travail_en_cours()) {
+                s.finir(&app.status_line());
+                std::process::exit(0);
+            }
+            self.ctx.request_repaint();
         }
         // Mode test : LECTEUR_SHOT=fichier.png enregistre l'écran rendu après LECTEUR_SHOT_MS puis quitte.
         if let Ok(shot) = std::env::var("LECTEUR_SHOT") {
@@ -933,6 +954,8 @@ fn main() {
         first_paints: 0,
         prof: (0.0, 0.0, 0.0),
         eng: (0, 0),
+        #[cfg(feature = "capture")]
+        seq: seq::Seq::from_env(),
     };
     let _ = event_loop.run_app(&mut runner);
 }

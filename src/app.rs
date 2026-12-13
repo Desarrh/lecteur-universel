@@ -702,6 +702,12 @@ impl App {
         }
     }
 
+    /// Captures : une conversion (ou un autre travail de fond) est en cours.
+    #[cfg(feature = "capture")]
+    pub fn travail_en_cours(&self) -> bool {
+        self.job.is_some()
+    }
+
     /// État de l'onglet actif (mode test) : type + détails, ou ERREUR.
     pub fn status_line(&self) -> String {
         let Some(t) = self.tabs.get(self.active) else { return "accueil".into() };

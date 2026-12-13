@@ -14,6 +14,9 @@ path = "src/main.rs"
 # Outils de développement : --selftest, --cut, --generer-tests, --generer-partie, --thumbs,
 # encodeur HEIC de test. `cargo build --release --features dev` ; absents de l'exe distribué.
 dev = []
+# Captures de la bande-annonce : suite d'images horodatées pendant LECTEUR_EVENTS (LECTEUR_SEQ).
+# Absent de l'exe distribué.
+capture = []
 
 [dependencies]
 egui = "0.37.0"
