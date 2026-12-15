@@ -42,9 +42,12 @@ pub struct Settings {
     pub positions: HashMap<String, f64>,
     pub window: Option<(f32, f32)>,
     pub volume: Option<f64>,
-    /// Vrai = ne pas vérifier les mises à jour au démarrage
+    /// Mises à jour (socle) : vérification automatique, dernière vérification
+    pub maj: socle::ui::maj::Reglages,
+    /// Anciens réglages de mise à jour (avant la v0.13), repris une fois dans `maj`
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_auto_update: bool,
-    /// Dernière vérification (secondes Unix)
+    #[serde(skip_serializing_if = "is_zero")]
     pub last_update_check: u64,
     /// Dernier usage (secondes Unix) de chaque position de reprise
     pub positions_used: HashMap<String, u64>,
@@ -118,11 +121,15 @@ const ID_TOUCHES: [&str; 23] = [
 pub const ACCENT_A: u32 = 0xE8A33D;
 pub const ACCENT_B: u32 = 0xE5533C;
 
-/// Apparence par défaut du lecteur : A sur le fond d'écran net, verre invisible (aucun panneau,
-/// texte détouré) ; B (« table ») sur le même fond, flou, avec un verre lisible.
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// Apparence par défaut du lecteur : A sur le fond d'écran net, avec un verre léger sous les textes
+/// (teinte 0,45, flou 1) ; B (« table ») sur le même fond, flou, avec un verre plus fort.
 pub fn apparence_lecteur() -> socle::theme::Apparence {
     use socle::theme::fond::{Cadrage, Fond, Source};
-    let a = Fond { source: Source::FondWindows, flou: 0.0, voile: 0.32, verre: 0.0, exact: true, flou_verre: 0.0, cadrage: Cadrage::Remplir, ancre: [0.5, 0.5] };
+    let a = Fond { source: Source::FondWindows, flou: 0.0, voile: 0.32, verre: 0.45, exact: false, flou_verre: 1.0, cadrage: Cadrage::Remplir, ancre: [0.5, 0.5] };
     let b = Fond { flou: 0.3, voile: 0.18, verre: 0.55, exact: false, flou_verre: 1.0, ..a.clone() };
     let mut vues = std::collections::BTreeMap::new();
     vues.insert("table".to_string(), b);
@@ -441,16 +448,14 @@ pub struct App {
     /// Raccourcis réglables (rebâtis quand la langue ou les réglages changent)
     pub(crate) touches: Vec<socle::ui::raccourcis::Entree>,
     touches_cle: (&'static str, std::collections::BTreeMap<String, String>),
-    /// Mise à jour disponible (bandeau), vérification en cours, installation en cours
-    update: Option<crate::update::Release>,
-    upd_rx: Option<Receiver<(bool, Result<Option<crate::update::Release>, String>)>>,
-    upd_hidden: bool,
+    /// Mises à jour (socle) : recherche, bloc des réglages, pastille, bandeau
+    maj: socle::ui::maj::MiseAJour,
+    /// Garde Copper : l'appli ne doit pas être fermée (texte non enregistré, conversion)
+    occupe: Option<socle::copper::Occupe>,
     /// Fenêtres « Supprimer les infos » et « Convertir un dossier »
     infos: Option<dialogues::InfosDlg>,
     lot: Option<dialogues::LotDlg>,
     modale_test: bool,
-    /// Installation d'une mise à jour (socle) : avancement, erreurs, relance vérifiée
-    installation: socle::update::Installation,
     /// Chemin de l'exe au démarrage (avant son éventuel renommage par une mise à jour)
     exe: Option<PathBuf>,
     /// Demande de fermeture (après installation d'une mise à jour)
@@ -510,6 +515,14 @@ impl App {
         if s.dark.take() == Some(true) {
             s.apparence.get_or_insert_with(apparence_lecteur).theme.get_or_insert(socle::theme::ModeTheme::Sombre);
         }
+        // Anciens réglages de mise à jour (avant la v0.13) : repris une fois
+        if std::mem::take(&mut s.no_auto_update) {
+            s.maj.auto = false;
+        }
+        if s.maj.derniere == 0 {
+            s.maj.derniere = std::mem::take(&mut s.last_update_check);
+        }
+        s.last_update_check = 0;
         let mut app = s.apparence.clone().unwrap_or_else(apparence_lecteur);
         crate::fond_de_test(&mut app);
         let mut hab = Habillage::new(ctx, socle::theme::identite::LECTEUR, app, theme::system_dark(ctx));
@@ -564,13 +577,11 @@ impl App {
             dessins: 0,
             touches: Vec::new(),
             touches_cle: ("", std::collections::BTreeMap::new()),
-            update: None,
-            upd_rx: None,
-            upd_hidden: false,
+            maj: socle::ui::maj::MiseAJour::new(crate::update::updater(), s.maj.clone()),
+            occupe: None,
             infos: None,
             lot: None,
             modale_test: false,
-            installation: Default::default(),
             exe: std::env::current_exe().ok(),
             want_exit: false,
             quit_warned: false,
@@ -589,34 +600,18 @@ impl App {
         }
     }
 
-    /// Vérification des mises à jour en arrière-plan. `manual` : affiche le résultat même si à jour.
-    pub fn check_updates(&mut self, manual: bool) {
-        if self.upd_rx.is_some() {
-            return;
-        }
-        let (tx, rx) = std::sync::mpsc::channel();
-        let wake = self.wake.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send((manual, crate::update::check()));
-            wake();
-        });
-        self.upd_rx = Some(rx);
-        self.s.last_update_check = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    }
-
-    /// Au démarrage : au plus une vérification par 24 h (sauf si désactivé ou en mode test).
-    pub fn auto_update_check(&mut self) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let test = std::env::var("LECTEUR_SHOT").is_ok() || std::env::var("LECTEUR_SOLO").is_ok();
-        if !self.s.no_auto_update && !test && now.saturating_sub(self.s.last_update_check) >= 24 * 3600 {
-            self.check_updates(false);
+    /// Copper (« Tout mettre à jour ») ne ferme pas l'appli tant qu'un texte est modifié et non
+    /// enregistré, ou qu'une conversion tourne.
+    pub fn occupe_copper(&mut self) {
+        let occupe = self.job.is_some() || self.lot.as_ref().is_some_and(|l| l.en_cours()) || self.tabs.iter().any(|t| t.dirty());
+        if occupe != self.occupe.is_some() {
+            self.occupe = occupe.then(socle::copper::Occupe::nouveau);
         }
     }
 
-    fn install_update(&mut self, ctx: &egui::Context) {
-        let Some(r) = self.update.clone() else { return };
-        let c = ctx.clone();
-        self.installation.lancer(&crate::update::updater(), &r, move || c.request_repaint());
+    /// Fichiers ouverts, pour `<exe>.reprise` (Copper rouvre l'appli avec eux).
+    pub fn chemins_ouverts(&self) -> Vec<PathBuf> {
+        self.tabs.iter().map(|t| t.path.clone()).filter(|p| p.is_file()).collect()
     }
 
     /// Réglages de test (captures automatiques) : LECTEUR_DARK=0|1, LECTEUR_TABLE (mode B),
@@ -1236,20 +1231,6 @@ impl App {
     fn tick(&mut self, ctx: &egui::Context) {
         self.suivi_markdown(ctx);
         self.modale_de_test();
-        // Mises à jour
-        if let Some(rx) = &self.upd_rx
-            && let Ok((manual, r)) = rx.try_recv() {
-                self.upd_rx = None;
-                match r {
-                    Ok(Some(rel)) => {
-                        self.update = Some(rel);
-                        self.upd_hidden = false;
-                    }
-                    Ok(None) if manual => self.say(tr!("Le lecteur est à jour (v{v}).", v = env!("CARGO_PKG_VERSION")), false),
-                    Err(e) if manual => self.say(tr!("Vérification impossible : {e}", e = e), true),
-                    _ => {}
-                }
-            }
         // Travail de conversion
         if let Some(j) = &self.job {
             let r = j.done.lock().ok().and_then(|mut d| d.take());

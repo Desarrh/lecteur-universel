@@ -9,14 +9,11 @@ Inscrit pour {n} extensions : clic droit › Ouvrir avec › Viewer = Added for 
 Fichier (Viewer) = Viewer file
 Fichiers pris en charge = Supported files
 Tous les fichiers = All files
-Vérification… = Checking…
 Vérifier les mises à jour = Check for updates
 Lâchez pour ouvrir = Drop to open
 
 # --- Mise à jour ---
 Installation… = Installing…
-Installer et relancer = Install and restart
-Plus tard = Later
 Mise à jour v{v} = Update v{v}
 Le lecteur est à jour (v{v}). = You're up to date (v{v}).
 Vérification impossible : {e} = Couldn't check for updates: {e}
@@ -255,10 +252,6 @@ Regarder (A) = View (A)
 Regarder (T ou Échap) = View (T or Esc)
 Réglages… = Settings…
 Clic du milieu : fermer (Ctrl+W) = Middle-click: close (Ctrl+W)
-Vérifier les mises à jour chaque jour = Check for updates every day
-Vérifier les mises à jour chaque jour : activer = Check for updates every day: on
-Vérifier les mises à jour chaque jour : couper = Check for updates every day: off
-Vérifier maintenant = Check now
 Ajouter à « Ouvrir avec » = Add to "Open with"
 Clic droit sur un fichier › Ouvrir avec › Viewer = Right-click a file › Open with › Viewer
 {s} s = {s} s

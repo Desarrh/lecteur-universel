@@ -20,7 +20,6 @@ impl App {
         v.push(Command::new("openwith", tr!("Ajouter à « Ouvrir avec » de Windows")).group(f));
         v.push(Command::new("dossier", tr!("Convertir un dossier…")).group(f).icon(Icon::Folder));
         v.push(Command::new("update", tr!("Vérifier les mises à jour")).group(f).icon(Icon::Refresh));
-        v.push(Command::new("autoupdate", if self.s.no_auto_update { tr!("Vérifier les mises à jour chaque jour : activer") } else { tr!("Vérifier les mises à jour chaque jour : couper") }).group(f).icon(Icon::Clock));
         let g = tr!("Vue");
         let sombre = self.hab.sombre();
         v.push(Command::new("table", if self.table { tr!("Regarder (A)") } else { tr!("Retoucher, convertir (B)") }).group(g).keys(self.touche("table")).icon(if self.table { Icon::Eye } else { Icon::Crop }).enabled(has));
@@ -107,11 +106,13 @@ impl App {
                 Ok(n) => self.toasts.ok(tr!("Inscrit pour {n} extensions : clic droit › Ouvrir avec › Viewer", n = n)),
                 Err(e) => self.toasts.error(e),
             },
-            "update" => self.check_updates(true),
+            "update" => {
+                self.maj.chercher(ctx);
+                self.reglages = true;
+            }
             "theme" => self.toggle_theme(ctx),
             "table" => self.set_table(!self.table),
             "reglages" => self.reglages = true,
-            "autoupdate" => self.s.no_auto_update = !self.s.no_auto_update,
             "extract" => self.extraire(),
             "clean" => self.panels = !self.panels,
             "full" => self.want_fullscreen = Some(!self.fullscreen),

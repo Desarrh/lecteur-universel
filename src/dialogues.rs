@@ -22,6 +22,13 @@ pub(super) struct LotDlg {
     bilan: Option<lot::Bilan>,
 }
 
+impl LotDlg {
+    /// Une conversion de dossier tourne.
+    pub(super) fn en_cours(&self) -> bool {
+        self.run.is_some() && self.bilan.is_none()
+    }
+}
+
 fn nom(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string_lossy().into_owned())
 }
@@ -75,12 +82,16 @@ impl App {
             return;
         }
         self.modale_test = true;
-        // bandeau d'installation du socle (captures) : maj-cours, maj-echec
+        // bandeau d'installation du socle (captures) : maj-dispo, maj-cours, maj-echec
         if m.starts_with("maj-") {
             use socle::update::{Erreur, Etape, Etat};
-            let r = crate::update::Release { version: "9.9.9".into(), tag: "v9.9.9".into(), url: String::new(), page: "https://github.com/Desarrh/viewer/releases".into(), notes: String::new(), sha256: String::new() };
-            let etat = if m == "maj-cours" { Etat::EnCours { etape: Etape::Telechargement, part: 0.4 } } else { Etat::Echec(Erreur::Connexion) };
-            self.installation.montrer(&crate::update::updater(), &r, etat);
+            let r = socle::update::Release { version: "9.9.9".into(), tag: "v9.9.9".into(), url: String::new(), page: "https://github.com/Desarrh/viewer/releases".into(), notes: String::new(), sha256: String::new() };
+            let etat = match m.as_str() {
+                "maj-cours" => Etat::EnCours { etape: Etape::Telechargement, part: 0.4 },
+                "maj-echec" => Etat::Echec(Erreur::Connexion),
+                _ => Etat::Repos,
+            };
+            self.maj.montrer(Some(r), etat, true);
             return;
         }
         if m.starts_with("infos") {

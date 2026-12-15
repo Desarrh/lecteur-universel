@@ -24,7 +24,14 @@ mod subs;
 mod textdoc;
 #[cfg(feature = "dev")]
 mod testgen;
-mod update;
+/// Mises à jour : tout est dans le socle (`socle::ui::maj::MiseAJour`) ; il ne reste que l'identité.
+mod update {
+    pub const REPO: &str = "Desarrh/viewer";
+
+    pub fn updater() -> socle::update::Updater {
+        socle::update::Updater { repo: REPO, current: env!("CARGO_PKG_VERSION"), asset_suffix: "windows-x64.zip", exe_name: Some("Viewer.exe") }
+    }
+}
 mod vidwin;
 mod pdf;
 pub use socle::theme;
@@ -53,6 +60,7 @@ pub fn trace(what: &str) {
 }
 
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+use std::cell::RefCell;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -70,7 +78,7 @@ struct Gfx {
     egui: egui_winit::State,
     _context: softbuffer::Context<Rc<Window>>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
-    renderer: EguiSoftwareRender,
+    renderer: Rc<RefCell<EguiSoftwareRender>>,
 }
 
 enum UserEvent {
@@ -81,6 +89,8 @@ enum UserEvent {
     Media(smtc::Btn),
     /// « Fermer l'aperçu » reçu par le tube (--fermer-apercu)
     ClosePreview,
+    /// Copper (« Tout mettre à jour ») demande la fermeture : enregistrer et quitter
+    Quitter,
 }
 
 struct Runner {
@@ -251,7 +261,7 @@ impl Runner {
         {
             let px: &mut [[u8; 4]] = bytemuck::cast_slice_mut(&mut buf[..]);
             let mut target = BufferMutRef::new(px, w.get() as usize, h.get() as usize);
-            gfx.renderer.render(&mut target, &prims, &tdelta, out.pixels_per_point);
+            gfx.renderer.borrow_mut().render(&mut target, &prims, &tdelta, out.pixels_per_point);
         }
         // Captures (--features capture) : LECTEUR_SEQ=dossier écrit chaque image différente, horodatée.
         #[cfg(feature = "capture")]
@@ -403,7 +413,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         let context = softbuffer::Context::new(window.clone()).expect("softbuffer");
         let surface = softbuffer::Surface::new(&context, window.clone()).expect("surface");
         let egui = egui_winit::State::new(self.ctx.clone(), egui::ViewportId::ROOT, &*window, Some(window.scale_factor() as f32), None, Some(8192));
-        let renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra);
+        let renderer = Rc::new(RefCell::new(EguiSoftwareRender::new(ColorFieldOrder::Bgra)));
         if self.app.is_none() {
             let s = self.settings.take().unwrap_or_default();
             trace("avant App::new");
@@ -416,6 +426,13 @@ impl ApplicationHandler<UserEvent> for Runner {
                         a.parent_hwnd = Some(w.hwnd.get());
                         // fond « Windows » : le vrai fond d'écran à sa vraie place (socle)
                         a.hab.set_fenetre(w.hwnd.get());
+                        // déplacement fluide : le socle redessine le fond avant que la fenêtre bouge
+                        let r = renderer.clone();
+                        a.hab.suivre(move |px, w, h| {
+                            if let Ok(mut r) = r.try_borrow_mut() {
+                                r.blit_canvas_to_buffer(&mut BufferMutRef::new(bytemuck::cast_slice_mut(px), w, h));
+                            }
+                        });
                     }
             }
             if !self.launch.is_empty() {
@@ -436,9 +453,6 @@ impl ApplicationHandler<UserEvent> for Runner {
                 && let Some(msg) = socle::crash::pending_toast(app_name(), "Viewer") {
                     a.toasts.error(msg);
                 }
-            if !self.launch_preview && !discret() {
-                a.auto_update_check();
-            }
             if std::env::var("LECTEUR_PANELS").is_ok() {
                 a.panels = true;
             }
@@ -524,6 +538,24 @@ impl ApplicationHandler<UserEvent> for Runner {
                     }
                 } else {
                     self.next_repaint = Some(self.next_repaint.map_or(t, |n| n.min(t)));
+                }
+            }
+            UserEvent::Quitter => {
+                match self.app.as_mut() {
+                    // `<exe>.reprise` : Copper rouvre Viewer avec les fichiers ouverts
+                    Some(a) => {
+                        if !discret() && !self.launch_preview
+                            && let Ok(exe) = std::env::current_exe() {
+                                let l: Vec<String> = a.chemins_ouverts().iter().map(|p| format!("\"{}\"", p.display())).collect();
+                                let f = socle::copper::a_cote(&exe, "reprise");
+                                let _ = if l.is_empty() { std::fs::remove_file(f) } else { std::fs::write(f, l.join(" ")) };
+                            }
+                        a.want_exit = true;
+                        if let Some(g) = &self.gfx {
+                            g.window.request_redraw();
+                        }
+                    }
+                    None => std::process::exit(0),
                 }
             }
             UserEvent::ClosePreview => {
@@ -895,7 +927,7 @@ fn wait_process(pid: u32, ms: u32) {
 fn main() {
     let _ = T0.set(Instant::now());
     {
-        let a: Vec<String> = std::env::args().skip(1).take(1).collect();
+        let a: Vec<String> = socle::update::arguments().into_iter().take(1).collect();
         let cli = a.first().is_some_and(|a| ["--formats", "--extensions", "--convert", "--infos", "--supprimer-infos", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
         let _ = NOM.set(resoudre_nom(cli));
     }
@@ -910,14 +942,9 @@ fn main() {
         unsafe { std::env::set_var("SOCLE_TEST", "1") };
     }
     trace(&format!("main pid {}", std::process::id()));
-    update::cleanup_old();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    // Relance après mise à jour : on laisse l'ancienne instance se fermer.
-    // (--retour-maj : l'ancienne version, remise après l'échec d'une mise à jour)
-    let after_update = args.iter().any(|a| a == "--apres-maj" || a == socle::update::ROLLBACK_FLAG);
-    if after_update {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-    }
+    socle::update::cleanup_old();
+    // Sans --apres-maj ni --retour-maj ; `instance::start` attend lui-même l'ancienne instance.
+    let args: Vec<String> = socle::update::arguments();
     dev_cli(&args);
     // lecteur-universel --assembler-pdf sortie.pdf [--scan] image1 image2 … (une page par image)
     if args.first().map(|a| a == "--assembler-pdf").unwrap_or(false) && args.len() > 2 {
@@ -967,7 +994,7 @@ fn main() {
         std::process::exit(cli_infos(&args));
     }
     // Chemins absolus : l'instance qui les reçoit n'a pas le même dossier courant.
-    let launch: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).map(|p| std::path::absolute(&p).unwrap_or(p)).collect();
+    let launch: Vec<PathBuf> = args.iter().map(PathBuf::from).filter(|p| p.exists()).map(|p| std::path::absolute(&p).unwrap_or(p)).collect();
     // --apercu : aperçu rapide (Espace dans l'Explorateur), Échap le referme
     // --fermer-apercu : referme l'aperçu affiché (pour l'explorateur, et pour les tests sans clavier)
     // --quitter-apercu : l'instance d'aperçu (même en veille) se termine (mise à jour installée)
@@ -1035,6 +1062,13 @@ fn main() {
         let _ = p2.send_event(UserEvent::RepaintAt(Instant::now() + info.delay));
     });
     let p3 = proxy.clone();
+    if !discret() {
+        // Copper : fermeture demandée (sur un autre fil) ; vaut aussi pour l'aperçu et la veille
+        let p4 = proxy.clone();
+        socle::copper::ecouter(move || {
+            let _ = p4.send_event(UserEvent::Quitter);
+        });
+    }
     if let Some(inst) = primary {
         inst.listen(move |args| {
             trace("tube : message lu");
@@ -1072,5 +1106,26 @@ mod tests {
         socle::i18n::check(en).unwrap();
         let manque = socle::i18n::missing(std::path::Path::new("src"), en);
         assert!(manque.is_empty(), "textes sans anglais :\n{}", manque.join("\n"));
+    }
+
+    /// Vraie mise à jour (après publication) : copie cet exe de test sous le nom de l'appli dans un
+    /// dossier à part (VIEWER_ESSAI_DIR) et lance `essai_maj_interne` dedans, qui se remplace par la release.
+    #[test]
+    #[ignore]
+    fn essai_maj_lanceur() {
+        let dir = std::path::PathBuf::from(std::env::var("VIEWER_ESSAI_DIR").expect("VIEWER_ESSAI_DIR"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("Viewer.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        let st = std::process::Command::new(&exe).args(["--ignored", "--exact", "tests::essai_maj_interne", "--nocapture"]).status().unwrap();
+        assert!(st.success());
+    }
+
+    #[test]
+    #[ignore]
+    fn essai_maj_interne() {
+        let u = socle::update::Updater { current: "0.0.1", ..crate::update::updater() };
+        let r = u.check().unwrap().expect("une release");
+        u.install(&r, &|_| {}).unwrap();
     }
 }

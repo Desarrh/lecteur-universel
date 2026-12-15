@@ -219,8 +219,6 @@ pub(super) enum Act {
     LoadSubs,
     CopyPath,
     Explorer(PathBuf),
-    Install,
-    Later,
     Target(Target),
     Extrait(Extrait),
     Batch,
@@ -264,6 +262,17 @@ impl App {
             self.s.apparence = Some(self.hab.apparence.clone());
         }
         self.pal = *self.hab.palette();
+        if self.maj.debut(&ctx) {
+            self.s.maj = self.maj.reglages.clone();
+        }
+        if self.maj.terminee() && !self.want_exit {
+            // la nouvelle version tourne : on enregistre et on quitte (l'aperçu en veille, ancienne version, quitte aussi)
+            if let Some(exe) = &self.exe {
+                let _ = std::process::Command::new(exe).arg("--quitter-apercu").spawn();
+            }
+            self.want_exit = true;
+        }
+        self.occupe_copper();
         self.tick(&ctx);
         self.autosave(&ctx);
         self.keys(&ctx);
@@ -281,7 +290,7 @@ impl App {
                 self.draw_a(ui, &mut acts);
             }
         });
-        self.draw_haut(&ctx, &mut acts);
+        self.draw_haut(&ctx);
         if self.drop_hover {
             let p = self.pal;
             let r = ctx.content_rect().shrink(18.0);
@@ -427,8 +436,6 @@ impl App {
                 Act::Explorer(p) => {
                     let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
                 }
-                Act::Install => self.install_update(ctx),
-                Act::Later => self.upd_hidden = true,
                 Act::Target(t) => self.target = Some(t),
                 Act::Extrait(e) => self.extrait = e,
                 Act::Batch => self.batch = !self.batch,
@@ -511,7 +518,7 @@ impl App {
     // Haut de la fenêtre : mise à jour, travail en cours (par-dessus A et B)
     // -----------------------------------------------------------------------------------------
 
-    fn draw_haut(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+    fn draw_haut(&mut self, ctx: &egui::Context) {
         let p = self.pal;
         let ec = ctx.content_rect();
         if let Some(j) = &self.job {
@@ -525,41 +532,20 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
             return;
         }
-        // Installation en cours ou ratée : le bandeau du socle (avancement, erreur, réessayer, télécharger à la main)
-        if self.installation.etat() != socle::update::Etat::Repos {
-            let a = egui::Area::new(egui::Id::unique("maj-install")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 10.0)).show(ctx, |ui| {
-                ui.set_max_width((ec.width() - 40.0).clamp(320.0, 560.0));
-                socle::ui::maj::bandeau(ui, &p, &self.installation)
-            });
+        // Pastille « v1.2.3 » (une version existe) tant que les commandes sont affichées, jamais
+        // sur une vidéo seule ; elle montre aussi l'avancement de l'installation.
+        if self.chrome && self.maj.disponible().is_some() {
+            let a = egui::Area::new(egui::Id::unique("maj-pastille")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 10.0)).show(ctx, |ui| self.maj.pastille(ui, &p));
             self.occl.push(a.response.rect);
-            if a.inner {
-                // la nouvelle version tourne : on enregistre et on quitte (l'aperçu en veille, ancienne version, quitte aussi)
-                if let Some(exe) = &self.exe {
-                    let _ = std::process::Command::new(exe).arg("--quitter-apercu").spawn();
-                }
-                self.want_exit = true;
-            }
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
-            return;
         }
-        let Some(r) = self.update.clone() else { return };
-        if self.upd_hidden {
-            return;
-        }
-        let a = egui::Area::new(egui::Id::unique("maj")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 10.0)).show(ctx, |ui| {
-            Frame::new().fill(p.popup).stroke(Stroke::new(1.0, p.border)).corner_radius(cr(10.0)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr!(socle::i18n::txt::MAJ_DISPO, v = format!("v{}", r.version))).color(p.text).strong());
-                    if ui.add(egui::Button::new(RichText::new(tr!("Installer et relancer")).color(p.on_accent).strong()).fill(p.accent)).clicked() {
-                        acts.push(Act::Install);
-                    }
-                    if icons::button(ui, Icon::Close, 26.0, icons::Look { fg: p.muted, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: true }, tr!("Plus tard")).clicked() {
-                        acts.push(Act::Later);
-                    }
-                });
-            });
+        // Avancement ou erreur d'une installation, en bas de la fenêtre
+        let a = egui::Area::new(egui::Id::unique("maj-bandeau")).order(egui::Order::Foreground).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -10.0)).show(ctx, |ui| {
+            ui.set_max_width((ec.width() - 40.0).clamp(320.0, 560.0));
+            self.maj.bandeau(ui, &p);
         });
-        self.occl.push(a.response.rect);
+        if a.response.rect.height() > 1.0 {
+            self.occl.push(a.response.rect);
+        }
     }
 
     /// Messages éphémères du socle, dans une bulle en bas (fond toujours opaque).
@@ -580,7 +566,6 @@ impl App {
             return;
         }
         let p = self.pal;
-        let mut check = false;
         let mut openwith = false;
         let m = socle::ui::modal(ctx, "reglages", &p, 640.0, 40.0, |ui| {
             ui.add_space(6.0);
@@ -592,6 +577,8 @@ impl App {
             let h = (ctx.content_rect().height() - 130.0).max(200.0);
             egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).auto_shrink([false, false]).show(ui, |ui| {
                 Frame::new().inner_margin(Margin::symmetric(10, 0)).show(ui, |ui| {
+                    self.maj.bloc(ui, &p);
+                    ui.add_space(14.0);
                     self.hab.reglages(ui);
                     ui.add_space(14.0);
                     ui.label(RichText::new("Viewer").size(theme::taille::TITRE).strong());
@@ -600,15 +587,7 @@ impl App {
                         ui.label(tr!(socle::i18n::txt::LANGUE));
                         socle::i18n::setting(ui, &mut self.s.langue);
                     });
-                    let mut auto = !self.s.no_auto_update;
-                    if ui.checkbox(&mut auto, tr!("Vérifier les mises à jour chaque jour")).changed() {
-                        self.s.no_auto_update = !auto;
-                    }
                     ui.horizontal(|ui| {
-                        let checking = self.upd_rx.is_some();
-                        if ui.add_enabled(!checking, egui::Button::new(if checking { tr!("Vérification…") } else { tr!("Vérifier maintenant") })).clicked() {
-                            check = true;
-                        }
                         if ui.button(tr!("Ajouter à « Ouvrir avec »")).on_hover_text(tr!("Clic droit sur un fichier › Ouvrir avec › Viewer")).clicked() {
                             openwith = true;
                         }
@@ -634,9 +613,6 @@ impl App {
         });
         if let Some(r) = ctx.memory(|mem| mem.area_rect(egui::Id::unique("reglages"))) {
             self.occl.push(r);
-        }
-        if check {
-            self.check_updates(true);
         }
         if openwith {
             match winx::register_open_with() {
