@@ -272,10 +272,11 @@ impl App {
                 texte(ui, ap.center(), Align2::CENTER_CENTER, tr!("Ouverture du document…"), f(15.0), p.muted);
             }
             View::Text(v) => {
-                let base = Self::panneau_texte(&self.hab, ui, ap);
+                let (base, fond) = Self::panneau_texte(&self.hab, ui, ap);
                 ui.scope_builder(UiBuilder::new().max_rect(ap.shrink(1.0)), |ui| {
                     ui.set_clip_rect(ap.shrink(1.0));
                     let TxtV { text, lang, wrap, ed, truncated, .. } = &mut **v;
+                    ed.fond = fond;
                     crate::editor::show(ui, text, lang, wrap, ed, *truncated, &base, hist);
                 });
             }

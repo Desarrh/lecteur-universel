@@ -92,6 +92,8 @@ pub struct EditState {
     /// Le fichier a changé sur le disque depuis son ouverture ; `reload` : l'utilisateur veut le relire
     pub disk_changed: bool,
     pub reload: bool,
+    /// Couleur (opaque) du panneau sous le texte : la coloration s'y règle (thème clair)
+    pub fond: Color32,
     focus_find: bool,
     focus_goto: bool,
     /// Après « aller à la ligne » : rendre le focus à l'éditeur (pas après une recherche)
@@ -111,6 +113,22 @@ impl EditState {
         self.find_open = true;
         self.focus_find = true;
     }
+}
+
+/// Contraste visé pour le texte coloré sur son panneau (le minimum est 4,5 ; la marge couvre le
+/// réglage par défaut sur un fond chargé).
+const CONTRASTE_CIBLE: f32 = 5.5;
+
+/// Assombrit `c` (teinte gardée) jusqu'à un contraste d'au moins `CONTRASTE_CIBLE` sur `fond`.
+pub fn assombrir(c: Color32, fond: Color32) -> Color32 {
+    use socle::theme::couleur::contraste;
+    let mut k = 1.0f32;
+    let mut o = c;
+    while contraste(o, fond) < CONTRASTE_CIBLE && k > 0.0 {
+        k = (k - 0.02).max(0.0);
+        o = Color32::from_rgb((c.r() as f32 * k) as u8, (c.g() as f32 * k) as u8, (c.b() as f32 * k) as u8);
+    }
+    o
 }
 
 /// Occurrences de `needle` dans `hay`, en indices de caractères (au plus 20 000).
@@ -356,6 +374,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
     // ---- Éditeur
     let theme = egui_extras::syntax_highlighting::CodeTheme::from_style(ui.style());
     let lang_s = lang.to_string();
+    let (clair, fond) = (!p.dark, if st.fond.a() == 255 { st.fond } else { p.code });
     let wrap_on = *wrap;
     let big = text.len() > 400_000;
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap_w: f32| {
@@ -366,6 +385,9 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
         };
         for sec in &mut job.sections {
             sec.format.font_id = FontId::monospace(13.5);
+            if clair {
+                sec.format.color = assombrir(sec.format.color, fond);
+            }
         }
         job.wrap.max_width = if wrap_on { wrap_w } else { f32::INFINITY };
         ui.painter().layout_job(job)
@@ -436,7 +458,7 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                                 egui::Align2::RIGHT_TOP,
                                 line.to_string(),
                                 font.clone(),
-                                if active { p.text } else { p.muted.gamma_multiply(0.6) },
+                                if active { p.text } else if clair { assombrir(p.muted, fond) } else { p.muted.gamma_multiply(0.6) },
                             );
                         }
                         line += 1;
@@ -472,5 +494,38 @@ fn mode_md(ui: &mut Ui, st: &mut EditState, p: &Palette, read_only: bool) {
         if ui.add(egui::Button::new(RichText::new(tr!("Recharger")).size(12.5))).on_hover_text(tr!("Relit le fichier ; vos modifications non enregistrées sont perdues")).clicked() {
             st.reload = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_coloration {
+    use super::*;
+    use socle::theme::couleur::contraste;
+
+    /// Thème clair : chaque couleur de coloration, des numéros de ligne et du texte atteint 4,5
+    /// (visé 5,5) sur le panneau, y compris le panneau le plus sombre (code ou surface).
+    #[test]
+    fn coloration_lisible_en_clair() {
+        let pal = socle::theme::palette(false);
+        let fond = if socle::theme::couleur::luminance(pal.code) < socle::theme::couleur::luminance(pal.surface) { pal.code } else { pal.surface };
+        let ctx = egui::Context::default();
+        let theme = egui_extras::syntax_highlighting::CodeTheme::from_style(&ctx.global_style());
+        let ex = "// commentaire\nfn main() { let s = \"chaîne\"; let n: u32 = 42; println!(\"{s}\"); } /* bloc */\n[section]\nclé = \"valeur\"\n";
+        let mut n = 0;
+        for lang in ["rs", "toml", "py", "js", "json"] {
+            let job = egui_extras::syntax_highlighting::highlight(&ctx, &ctx.global_style(), &theme, ex, lang);
+            for s in &job.sections {
+                let c = assombrir(s.format.color, fond);
+                assert!(contraste(c, fond) >= CONTRASTE_CIBLE, "{lang}: {c:?} sur {fond:?} = {}", contraste(c, fond));
+                n += 1;
+            }
+        }
+        assert!(n > 10);
+        for c in [pal.muted, pal.text] {
+            assert!(contraste(assombrir(c, fond), fond) >= 4.5);
+        }
+        // la teinte est gardée : un vert reste vert
+        let v = assombrir(Color32::from_rgb(120, 200, 120), fond);
+        assert!(v.g() > v.r() && v.g() > v.b());
     }
 }

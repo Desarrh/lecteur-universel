@@ -515,7 +515,13 @@ fn block(ui: &mut Ui, b: &Block, cx: &mut Ctx, depth: usize) {
                 if !lang.is_empty() && s.len() < 20_000 {
                     let theme = egui_extras::syntax_highlighting::CodeTheme::from_style(ui.style());
                     let mut job = egui_extras::syntax_highlighting::highlight(ui.ctx(), ui.style(), &theme, s, lang);
-                    job.sections.iter_mut().for_each(|x| x.format.font_id = font.clone());
+                    let clair = socle::theme::couleur::luminance(bg) > 0.5;
+                    job.sections.iter_mut().for_each(|x| {
+                        x.format.font_id = font.clone();
+                        if clair {
+                            x.format.color = crate::editor::assombrir(x.format.color, bg);
+                        }
+                    });
                     ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
                 } else {
                     ui.add(egui::Label::new(RichText::new(s.as_str()).font(font).color(cx.ink)).wrap_mode(egui::TextWrapMode::Extend));
