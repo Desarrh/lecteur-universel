@@ -12,6 +12,8 @@ use socle::tr;
 mod ui;
 #[path = "commands.rs"]
 mod commands;
+#[path = "dialogues.rs"]
+mod dialogues;
 #[path = "app_b.rs"]
 mod table;
 
@@ -445,6 +447,10 @@ pub struct App {
     update: Option<crate::update::Release>,
     upd_rx: Option<Receiver<(bool, Result<Option<crate::update::Release>, String>)>>,
     upd_hidden: bool,
+    /// Fenêtres « Supprimer les infos » et « Convertir un dossier »
+    infos: Option<dialogues::InfosDlg>,
+    lot: Option<dialogues::LotDlg>,
+    modale_test: bool,
     upd_installing: bool,
     /// Demande de fermeture (après installation d'une mise à jour)
     pub want_exit: bool,
@@ -560,6 +566,9 @@ impl App {
             update: None,
             upd_rx: None,
             upd_hidden: false,
+            infos: None,
+            lot: None,
+            modale_test: false,
             upd_installing: false,
             want_exit: false,
             quit_warned: false,
@@ -763,6 +772,8 @@ impl App {
         for p in paths {
             let p = std::path::absolute(&p).map(|a| PathBuf::from(a.to_string_lossy().replace('/', "\\"))).unwrap_or(p);
             if p.is_dir() {
+                // un dossier glissé (ou donné en argument) : conversion de tout son contenu
+                self.ouvrir_lot(p);
                 continue;
             }
             if matches!(kind::ext(&p).as_str(), "srt" | "vtt") && self.attach_subs(&p) {
@@ -1229,6 +1240,7 @@ impl App {
 
     fn tick(&mut self, ctx: &egui::Context) {
         self.suivi_markdown(ctx);
+        self.modale_de_test();
         // Mises à jour
         if let Some(rx) = &self.upd_rx {
             if let Ok((manual, r)) = rx.try_recv() {
@@ -1831,7 +1843,7 @@ impl App {
             View::Media(m) => m.p.as_ref().map(|p| (p.time(), p.duration)).unwrap_or((0.0, 0.0)),
             _ => (0.0, 0.0),
         };
-        Source { path: t.path.clone(), kind: t.kind, image, text, range: t.range(), at, duration }
+        Source { path: t.path.clone(), kind: t.kind, image, text, range: t.range(), at, duration, out_dir: None }
     }
 
     fn start_convert(&mut self, tg: Target, tabs: Vec<usize>) {
@@ -2137,7 +2149,7 @@ pub fn backup_dir() -> PathBuf {
 }
 
 /// Copie `path` dans le dossier des sauvegardes (horodatée) et purge celles de plus de 30 jours.
-fn backup_original(path: &Path) -> Result<(), String> {
+pub fn backup_original(path: &Path) -> Result<(), String> {
     let dir = backup_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = format!("{}-{}", now_secs(), path.file_name().unwrap_or_default().to_string_lossy());

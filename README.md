@@ -127,7 +127,11 @@ Main crates: [`socle`](https://github.com/Desarrh/socle) (shared theme, icons, c
 Viewer --convert webp photo1.png photo2.jpg      # convert without opening a window
 Viewer --assembler-pdf out.pdf [--scan] scan1.jpg scan2.jpg   # images → one PDF
 Viewer --apercu photo.jpg                        # quick preview (separate instance); --fermer-apercu hides it
-Viewer --formats pdf                             # possible conversions as JSON (no window)
+Viewer --formats pdf                             # possible conversions as JSON (no window); also works on a folder
+Viewer --convert webp "C:\Photos" --sous-dossiers [--sortie "D:\Out"]   # a whole folder (see below)
+Viewer --infos photo.jpg                         # what hidden info a JPEG / PNG / WebP holds (JSON, writes nothing)
+Viewer --supprimer-infos [--remplacer] photo.jpg # remove it (copy "photo (sans infos).jpg" next to it)
+Viewer --extensions                              # extensions Viewer opens by default (JSON)
 ```
 
 Development tools, only in a `cargo build --release --features dev` build:
@@ -143,6 +147,14 @@ Viewer --thumbs video.mp4                        # time the timeline thumbnails
 `--generer-tests` builds the test set used during development: images (a HEIC photo too when Windows' HEVC extension is installed), audio (mp3, wav, m4a, wma, flac), docx + pdf, 27 text/code files, short videos (one with a French `.srt` subtitle file), the 60 s game-like video with its subtitles and a synthetic video at your screen resolution (frame counter, sweeping bar, bouncing square, flash + beep every second, so stutter or A/V drift is obvious). It is not stored in the repository because of its size.
 
 Test switches (tests never disturb the user: the window is invisible and never takes the focus, sound is muted, settings are not written): `LECTEUR_SHOT=out.png` (+ `LECTEUR_SHOT_MS`, `LECTEUR_SIZE=800x560`, `LECTEUR_PPP=1.25`, `LECTEUR_DARK=0|1`, `LECTEUR_TABLE`, `LECTEUR_SCENE`, `LECTEUR_FOND`) renders and saves a screenshot, `LECTEUR_EVENTS="1000:move 30 780;1100:down;1300:move 300 780;1400:up"` replays mouse/keyboard input, `LECTEUR_FPS=1` prints rendering and decoding rates, `LECTEUR_TRACE=file` logs start-up steps. The full list is in [STACK.md](STACK.md) §5.
+
+## Remove hidden info (GPS, camera, date)
+
+Image view › shield button (or `Ctrl+K` › *Remove info*). A window first lists what each image contains, **GPS location in red**, plus camera, date, software, author, XMP / IPTC, comments, thumbnail. Then it removes it **without recompressing**: only the container is rewritten (JPEG, PNG, WebP), so the pixels, the color profile and the orientation are kept. By default a copy `name (sans infos).ext` is written next to the original; replacing the original is an option (a backup is kept for 30 days). The new file is read back and "removed" is only announced if nothing is left. Other formats are reported as unsupported, never silently skipped.
+
+## Convert a whole folder
+
+Drop a folder on the window, use the **A folder** button on the home screen, or `Ctrl+K` › *Convert a folder*. Pick the target format (the list only offers what applies to the folder's files), optionally include subfolders. The result goes into a separate folder `Name (FORMAT)` next to the original, with the same sub-folder structure; originals are never touched and nothing is ever overwritten. Progress and a cancel button are shown, then a report listing each failed file. The command line does the same: `Viewer --convert webp <folder> [--sous-dossiers] [--sortie <folder>]` prints the files written and exits with 1 if any file failed.
 
 ## Open with
 

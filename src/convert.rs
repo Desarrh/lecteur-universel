@@ -140,6 +140,11 @@ fn encoders(h: Hub) -> &'static [Target] {
     }
 }
 
+/// Formats possibles pour le contenu d'un dossier (lot) : ceux qui s'appliquent à au moins un fichier.
+pub fn targets_dossier(dir: &Path, recursif: bool) -> Vec<Target> {
+    crate::lot::formats(&crate::lot::lister(dir, recursif, None)).into_iter().map(|f| f.0).collect()
+}
+
 /// Cibles possibles pour un type d'entrée (sans le format d'origine).
 pub fn targets(k: Kind, src_ext: &str) -> Vec<Target> {
     let mut v: Vec<Target> = Vec::new();
@@ -193,11 +198,13 @@ pub struct Source {
     pub range: Option<(f64, f64)>,
     pub at: f64,
     pub duration: f64,
+    /// Dossier de sortie (conversion d'un dossier) ; sinon à côté du fichier
+    pub out_dir: Option<PathBuf>,
 }
 
 pub fn run(src: &Source, t: Target, o: &Opts, progress: &dyn Fn(f32)) -> Result<Vec<PathBuf>, String> {
     let path = src.path.to_string_lossy().to_string();
-    let dir = src.path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let dir = src.out_dir.clone().unwrap_or_else(|| src.path.parent().unwrap_or(Path::new(".")).to_path_buf());
     let stem = src.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "sortie".into());
     let out = |ext: &str| free_path(&dir, &stem, ext);
     match t.hub(src.kind) {

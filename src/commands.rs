@@ -18,6 +18,7 @@ impl App {
         v.push(Command::new("next", tr!("Fichier suivant du dossier")).group(f).keys("PgSuiv").icon(Icon::Next).enabled(has));
         v.push(Command::new("prev", tr!("Fichier précédent du dossier")).group(f).keys("PgPréc").icon(Icon::Back).enabled(has));
         v.push(Command::new("openwith", tr!("Ajouter à « Ouvrir avec » de Windows")).group(f));
+        v.push(Command::new("dossier", tr!("Convertir un dossier…")).group(f).icon(Icon::Folder));
         v.push(Command::new("update", tr!("Vérifier les mises à jour")).group(f).icon(Icon::Refresh));
         v.push(Command::new("autoupdate", if self.s.no_auto_update { tr!("Vérifier les mises à jour chaque jour : activer") } else { tr!("Vérifier les mises à jour chaque jour : couper") }).group(f).icon(Icon::Clock));
         let g = tr!("Vue");
@@ -38,6 +39,7 @@ impl App {
                 v.push(Command::new("crop", tr!("Rogner")).group(g).icon(Icon::Crop));
                 v.push(Command::new("img:Réduire 50 %", tr!("Réduire à 50 %")).group(g));
                 v.push(Command::new("img:Limiter à 1920 px", tr!("Limiter à 1920 px")).group(g));
+                v.push(Command::new("infos", tr!("Supprimer les infos (GPS, appareil, date)…")).group(g).icon(Icon::Shield));
                 v.push(Command::new("undo", tr!("Annuler la modification")).group(g).keys(self.touche("annuler")).icon(Icon::Undo));
                 v.push(Command::new("savecopy", tr!("Enregistrer une copie")).group(g).keys("Ctrl+S").icon(Icon::Save));
                 v.push(Command::new("replace", tr!("Remplacer l'original")).group(g).keys("Ctrl+Maj+S"));
@@ -122,6 +124,8 @@ impl App {
                 }
             }
             "undo" => self.undo_image(),
+            "infos" => self.ouvrir_infos(),
+            "dossier" => self.dialogue_dossier(),
             "save" => self.save_current(false),
             "savecopy" => {
                 let is_text = matches!(self.tabs.get(self.active).map(|t| &t.view), Some(View::Text(_)));

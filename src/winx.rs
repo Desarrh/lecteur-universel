@@ -41,6 +41,20 @@ pub fn open_dialog() -> Vec<PathBuf> {
     out
 }
 
+/// Boîte « Choisir un dossier » native.
+pub fn folder_dialog() -> Option<PathBuf> {
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let _ = d.SetOptions(FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+        d.Show(None).ok()?;
+        let it = d.GetResult().ok()?;
+        let p = it.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        s.map(PathBuf::from)
+    }
+}
+
 fn set_str(root: HKEY, sub: &str, name: Option<&str>, val: &str) -> bool {
     unsafe {
         let mut k = HKEY::default();

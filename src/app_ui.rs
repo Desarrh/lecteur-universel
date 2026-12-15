@@ -226,6 +226,8 @@ pub(super) enum Act {
     Batch,
     DragOut,
     Revert,
+    Infos,
+    Dossier,
 }
 
 /// Choix du format d'extrait d'un son ou d'une vidéo : (choix, libellé du bouton, détail).
@@ -291,6 +293,7 @@ impl App {
         self.draw_toast(&ctx);
         self.draw_reglages(&ctx);
         self.draw_palette(&ctx);
+        self.draw_dialogues(&ctx);
         self.run_acts(&ctx, acts);
         if self.dessins == 0 {
             // liste du dossier et police d'affiche à l'image suivante
@@ -432,6 +435,8 @@ impl App {
                 Act::Extrait(e) => self.extrait = e,
                 Act::Batch => self.batch = !self.batch,
                 Act::DragOut => self.drag_out = Some(self.last_out.clone()),
+                Act::Infos => self.ouvrir_infos(),
+                Act::Dossier => self.dialogue_dossier(),
                 Act::Revert => {
                     if let Some(View::Text(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
                         v.text = v.saved.clone();
@@ -675,6 +680,10 @@ impl App {
         let rb = Rect::from_min_size(pos2(la.x1 - 128.0, la.y(742.0) - 36.0), vec2(128.0, 36.0));
         if btn(ui, "accueil-ouvrir", rb, Genre::Principal, false, inv, tr!("Ouvrir"), Some(Icon::Open), tr!("Ouvrir… (Ctrl+O) · ou déposez un fichier"), &p).clicked() {
             acts.push(Act::OpenDialog);
+        }
+        let rd = Rect::from_min_size(pos2(rb.left() - 148.0, rb.top()), vec2(140.0, 36.0));
+        if btn(ui, "accueil-dossier", rd, Genre::Secondaire, false, inv, tr!("Un dossier"), Some(Icon::Folder), tr!("Convertir tout un dossier (ou déposez-le ici)"), &p).clicked() {
+            acts.push(Act::Dossier);
         }
     }
 

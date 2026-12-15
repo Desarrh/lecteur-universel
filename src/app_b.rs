@@ -321,6 +321,9 @@ impl App {
                 }
                 let r = out(ui, &mut ty, "taille", Icon::Resize, false, tr!("Redimensionner"), 14.0);
                 super::ui::menu_taille(&r, acts);
+                if out(ui, &mut ty, "infos", Icon::Shield, false, tr!("Supprimer les infos (GPS, appareil, date)…"), 14.0).clicked() {
+                    acts.push(Act::Infos);
+                }
                 if !v.history.is_empty() {
                     if out(ui, &mut ty, "annuler", Icon::Undo, false, tr!("Annuler (Ctrl+Z)"), 0.0).clicked() {
                         acts.push(Act::Undo);

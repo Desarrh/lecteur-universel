@@ -7,7 +7,9 @@ mod docx;
 mod editor;
 pub use socle::icons;
 mod kind;
+mod lot;
 mod md;
+mod meta;
 mod media;
 mod moments;
 mod montage;
@@ -695,12 +697,46 @@ fn dev_cli(args: &[String]) {
 #[cfg(not(feature = "dev"))]
 fn dev_cli(_: &[String]) {}
 
+/// `--convert <format> [--sous-dossiers] [--sortie <dossier>] <fichiers ou dossiers…>`.
+/// Un fichier est converti à côté de lui. Un dossier l'est dans un dossier voisin « Nom (FORMAT) »
+/// (ou `--sortie`), structure conservée, rien n'est écrasé ; ce qui n'a pas de conversion vers ce
+/// format est ignoré. Les fichiers produits sont écrits sur la sortie standard, les échecs sur
+/// l'erreur standard, et le code de retour est 1 s'il y en a.
 fn cli_convert(args: &[String]) -> i32 {
     let Some(fmt) = args.first() else { return 2 };
     media::init_thread();
     let mut code = 0;
-    for f in &args[1..] {
+    let (mut recursif, mut sortie, mut chemins) = (false, None::<PathBuf>, Vec::new());
+    let mut it = args[1..].iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--sous-dossiers" | "--recursive" => recursif = true,
+            "--sortie" => sortie = it.next().map(PathBuf::from),
+            _ => chemins.push(a.clone()),
+        }
+    }
+    for f in &chemins {
         let path = PathBuf::from(f);
+        if path.is_dir() {
+            let Some(t) = convert::targets_dossier(&path, recursif).into_iter().find(|t| t.ext() == fmt.to_lowercase()) else {
+                eprintln!("{}", socle::tr!("{f} : pas de conversion vers {fmt}", f = f, fmt = fmt));
+                code = 1;
+                continue;
+            };
+            let out = sortie.clone().unwrap_or_else(|| lot::dossier_sortie(&path, t));
+            let liste = lot::lister(&path, recursif, Some(&out));
+            let opts = convert::Opts { pdf_scan: std::env::var("LECTEUR_SCAN").is_ok(), ..Default::default() };
+            let b = lot::convertir(&liste, t, &out, &opts, &lot::Avancement::default(), &|p| println!("{}", p.display()));
+            for (p, e) in &b.echecs {
+                eprintln!("{} : {e}", p.display());
+                code = 1;
+            }
+            if b.convertis == 0 && b.echecs.is_empty() {
+                eprintln!("{}", socle::tr!("{f} : aucun fichier à convertir vers {fmt}", f = f, fmt = fmt));
+                code = 1;
+            }
+            continue;
+        }
         let k = kind::of(&path);
         let ext = kind::ext(&path);
         let Some(t) = convert::targets(k, &ext).into_iter().find(|t| t.ext() == fmt.to_lowercase()) else {
@@ -709,13 +745,45 @@ fn cli_convert(args: &[String]) -> i32 {
             continue;
         };
         let duration = if matches!(k, kind::Kind::Video) { 1e9 } else { 0.0 };
-        let src = convert::Source { path, kind: k, image: None, text: None, range: None, at: 0.0, duration };
+        let src = convert::Source { path, kind: k, image: None, text: None, range: None, at: 0.0, duration, out_dir: None };
         let opts = convert::Opts { pdf_scan: std::env::var("LECTEUR_SCAN").is_ok(), ..Default::default() };
         match convert::run(&src, t, &opts, &|_| {}) {
             Ok(v) => v.iter().for_each(|p| println!("{}", p.display())),
             Err(e) => {
                 eprintln!("{f} : {e}");
                 code = 1;
+            }
+        }
+    }
+    code
+}
+
+fn cli_infos(args: &[String]) -> i32 {
+    let remplacer = args.iter().any(|a| a == "--remplacer");
+    let fichiers: Vec<&String> = args[1..].iter().filter(|a| *a != "--remplacer").collect();
+    let mut code = 0;
+    for f in fichiers {
+        let p = PathBuf::from(f);
+        if args[0] == "--infos" {
+            let r = std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| meta::analyse(&b));
+            let v = match r {
+                Ok(x) => serde_json::json!({ "fichier": f, "gere": true, "gps": x.gps, "appareil": x.camera, "date": x.date, "logiciel": x.software, "auteur": x.author, "autres": x.other, "orientation": x.orientation, "propre": x.is_empty() }),
+                Err(e) => {
+                    code = 1;
+                    serde_json::json!({ "fichier": f, "gere": false, "erreur": e })
+                }
+            };
+            println!("{v}");
+        } else {
+            match meta::clean_file(&p, remplacer, &|q| app::backup_original(q)) {
+                Ok(d) => match d.out {
+                    Some(o) => println!("{}", o.display()),
+                    None => eprintln!("{}", socle::tr!("{f} : rien à supprimer", f = f)),
+                },
+                Err(e) => {
+                    eprintln!("{f} : {e}");
+                    code = 1;
+                }
             }
         }
     }
@@ -811,7 +879,7 @@ fn main() {
     let _ = T0.set(Instant::now());
     {
         let a: Vec<String> = std::env::args().skip(1).take(1).collect();
-        let cli = a.first().is_some_and(|a| ["--formats", "--extensions", "--convert", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
+        let cli = a.first().is_some_and(|a| ["--formats", "--extensions", "--convert", "--infos", "--supprimer-infos", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
         let _ = NOM.set(resoudre_nom(cli));
     }
     socle::crash::install(app_name(), env!("CARGO_PKG_VERSION"));
@@ -855,11 +923,14 @@ fn main() {
         let p = if arg.contains('.') && !arg.starts_with('.') { PathBuf::from(&arg) } else { PathBuf::from(format!("x.{}", arg.trim_start_matches('.'))) };
         let ext = kind::ext(&p);
         let k = kind::of(&p);
-        let targets: Vec<serde_json::Value> = convert::targets(k, &ext)
+        // un dossier : les formats possibles pour ce qu'il contient (sous-dossiers compris)
+        let dossier = std::path::Path::new(&arg).is_dir();
+        let cibles = if dossier { convert::targets_dossier(std::path::Path::new(&arg), true) } else { convert::targets(k, &ext) };
+        let targets: Vec<serde_json::Value> = cibles
             .into_iter()
             .map(|t| serde_json::json!({ "ext": t.ext(), "label": t.label(), "detail": t.hint(k) }))
             .collect();
-        let out = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "ext": ext, "supported": kind::par_defaut(&p), "explicit_only": kind::NAVIGATEUR.contains(&ext.as_str()), "targets": targets });
+        let out = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "ext": ext, "supported": dossier || kind::par_defaut(&p), "folder": dossier, "explicit_only": kind::NAVIGATEUR.contains(&ext.as_str()), "targets": targets });
         println!("{out}");
         std::process::exit(0);
     }
@@ -871,6 +942,12 @@ fn main() {
     }
     if args.first().map(|a| a == "--convert").unwrap_or(false) {
         std::process::exit(cli_convert(&args[1..]));
+    }
+    // --infos <fichiers> : ce que contient chaque image (JSON, sans rien écrire) ;
+    // --supprimer-infos [--remplacer] <fichiers> : copie « nom (sans infos).ext » à côté (ou remplacement,
+    // avec sauvegarde). Code de retour 1 si un fichier n'a pas pu être nettoyé.
+    if args.first().map(|a| a == "--infos" || a == "--supprimer-infos").unwrap_or(false) {
+        std::process::exit(cli_infos(&args));
     }
     // Chemins absolus : l'instance qui les reçoit n'a pas le même dossier courant.
     let launch: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).map(|p| std::path::absolute(&p).unwrap_or(p)).collect();
