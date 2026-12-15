@@ -841,16 +841,16 @@ pub fn fond_de_test(a: &mut socle::theme::Apparence) {
         return;
     }
     // LECTEUR_BUREAU=<image> : un faux bureau 1920×1080 avec ce fond d'écran (le vrai n'est jamais lu) ;
-    // LECTEUR_FIXE=1 : mode « Fixe » ; LECTEUR_TEINTE0=1 : teinte du verre à 0 ;
+    // LECTEUR_FIXE=1 : mode « Fixe » ; LECTEUR_TEINTE=0..1 : teinte du verre (réglage exact) ;
     // LECTEUR_FOND_UNI=1 / LECTEUR_FOND_DOSSIER=<dossier> : autres sources
     if let Some(img) = std::env::var_os("LECTEUR_BUREAU") {
         use socle::theme::bureau::{Ajustement, Bureau, EcranBureau, RectI, imposer};
         imposer(Some(Bureau { ecrans: vec![EcranBureau { rect: RectI::new(0, 0, 1920, 1080), image: Some(PathBuf::from(img)) }], mode: Ajustement::Remplir, couleur: 0 }));
     }
     a.vitre.fixe = std::env::var_os("LECTEUR_FIXE").is_some();
-    if std::env::var_os("LECTEUR_TEINTE0").is_some() {
+    if let Some(t) = std::env::var("LECTEUR_TEINTE").ok().and_then(|t| t.parse::<f32>().ok()) {
         for f in a.fond.iter_mut().chain(a.vues.values_mut()) {
-            (f.verre, f.exact) = (0.0, false);
+            (f.verre, f.exact) = (t, true);
         }
     }
     if std::env::var_os("LECTEUR_FOND_UNI").is_some() {

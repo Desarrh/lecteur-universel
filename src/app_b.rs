@@ -272,8 +272,7 @@ impl App {
                 texte(ui, ap.center(), Align2::CENTER_CENTER, tr!("Ouverture du document…"), f(15.0), p.muted);
             }
             View::Text(v) => {
-                let base = self.hab.palette_base();
-                ui.painter().rect(ap, cr(self.hab.arrondi() as f32), base.code.gamma_multiply(0.94), Stroke::new(1.0, base.border), egui::StrokeKind::Inside);
+                let base = Self::panneau_texte(&self.hab, ui, ap);
                 ui.scope_builder(UiBuilder::new().max_rect(ap.shrink(1.0)), |ui| {
                     ui.set_clip_rect(ap.shrink(1.0));
                     let TxtV { text, lang, wrap, ed, truncated, .. } = &mut **v;

@@ -826,6 +826,20 @@ impl App {
         }
     }
 
+    /// Panneau derrière un texte ou un éditeur : sur un fond d'image, une zone de verre que les
+    /// curseurs de l'Apparence commandent (jusqu'à transparent) ; sur fond Uni, la couleur pleine.
+    /// Rend la palette à donner à l'éditeur (ses barres et sa page ne repeignent pas le fond).
+    pub(super) fn panneau_texte(hab: &socle::theme::Habillage, ui: &Ui, zone: Rect) -> Palette {
+        let mut base = hab.palette_base();
+        if hab.avec_image() {
+            hab.marquer(ui.ctx(), zone, hab.arrondi() as f32);
+            (base.code, base.surface) = (Color32::TRANSPARENT, Color32::TRANSPARENT);
+        } else {
+            ui.painter().rect(zone, cr(hab.arrondi() as f32), base.code, Stroke::new(1.0, base.border), egui::StrokeKind::Inside);
+        }
+        base
+    }
+
     /// Compteur d'affiche (grand nombre + petit total), en bas à gauche.
     fn compteur(&self, ui: &Ui, la: &La, bas: f32, grand: &str, taille: f32, petit: &str) -> Rect {
         let p = self.pal;
@@ -1484,8 +1498,7 @@ impl App {
         let h = if chrome { self.entete(ui, la, &dossier, &titre, 44.0, la.x1 - la.x0 - 200.0, &infos) } else { Rect::from_min_size(ec.min, vec2(0.0, 30.0)) };
         let bas = ec.bottom() - 76.0 * la.sy.min(1.0);
         let zone = Rect::from_min_max(pos2(la.x0 - 12.0, h.bottom() + 22.0), pos2(la.x1 + 12.0, bas));
-        let base = self.hab.palette_base();
-        ui.painter().rect(zone, cr(self.hab.arrondi() as f32), base.code.gamma_multiply(0.94), Stroke::new(1.0, base.border), egui::StrokeKind::Inside);
+        let base = Self::panneau_texte(&self.hab, ui, zone);
         self.nets.push(zone);
         {
             let hist = &mut self.s.search_history;
