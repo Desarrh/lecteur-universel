@@ -1098,6 +1098,9 @@ impl App {
         let dur = pl.duration.max(0.001);
         let (x0, x1) = (la.x0, la.x1);
         let (fy0, fh) = (la.y(530.0), (62.0 * la.sy).max(40.0));
+        // Les commandes sont posées sur la vidéo (ou son fond tiré de l'image) : un panneau
+        // les garde lisibles, quelle que soit la vidéo et le thème.
+        ui.painter().rect_filled(Rect::from_min_max(pos2(x0 - 14.0, fy0 - 34.0), pos2(x1 + 14.0, ec.bottom() + 4.0)), cr(12.0), p.popup.gamma_multiply(0.82));
         let xt = |t: f64| x0 + (x1 - x0) * (t / dur).clamp(0.0, 1.0) as f32;
         let (a, b) = (sel.0.unwrap_or(0.0), sel.1.unwrap_or(dur));
         let coupe = sel.0.is_some() || sel.1.is_some();

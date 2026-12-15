@@ -840,6 +840,31 @@ pub fn fond_de_test(a: &mut socle::theme::Apparence) {
     if !discret() {
         return;
     }
+    // LECTEUR_BUREAU=<image> : un faux bureau 1920×1080 avec ce fond d'écran (le vrai n'est jamais lu) ;
+    // LECTEUR_FIXE=1 : mode « Fixe » ; LECTEUR_TEINTE0=1 : teinte du verre à 0 ;
+    // LECTEUR_FOND_UNI=1 / LECTEUR_FOND_DOSSIER=<dossier> : autres sources
+    if let Some(img) = std::env::var_os("LECTEUR_BUREAU") {
+        use socle::theme::bureau::{Ajustement, Bureau, EcranBureau, RectI, imposer};
+        imposer(Some(Bureau { ecrans: vec![EcranBureau { rect: RectI::new(0, 0, 1920, 1080), image: Some(PathBuf::from(img)) }], mode: Ajustement::Remplir, couleur: 0 }));
+    }
+    a.vitre.fixe = std::env::var_os("LECTEUR_FIXE").is_some();
+    if std::env::var_os("LECTEUR_TEINTE0").is_some() {
+        for f in a.fond.iter_mut().chain(a.vues.values_mut()) {
+            (f.verre, f.exact) = (0.0, false);
+        }
+    }
+    if std::env::var_os("LECTEUR_FOND_UNI").is_some() {
+        for f in a.fond.iter_mut().chain(a.vues.values_mut()) {
+            f.source = Source::Uni;
+        }
+        return;
+    }
+    if let Some(d) = std::env::var_os("LECTEUR_FOND_DOSSIER") {
+        for f in a.fond.iter_mut().chain(a.vues.values_mut()) {
+            f.source = Source::Dossier { chemin: PathBuf::from(&d), minutes: 10 };
+        }
+        return;
+    }
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let defaut = |v: &str| windir.join(r"Web\Wallpaper").join(v);
     let image = |var: &str, d: &str| Source::Image { chemin: std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| defaut(d)) };
