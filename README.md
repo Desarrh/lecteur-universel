@@ -40,7 +40,8 @@ Requirements: Windows 10 or 11, x64.
 | **Images** png, jpg/jpeg, webp, gif (animated), bmp, ico, tif/tiff, tga, qoi, hdr, dds, **psd, svg, exr** — plus **HEIC/HEIF, AVIF, JPEG XR, JPEG XL, camera RAW** (dng, cr2, cr3, nef, arw…) through Windows' own decoders | zoom (Ctrl + wheel, + / −, 0, 1), transparency checkerboard, animated GIF playback | rotate, mirror, crop (rule of thirds), resize, undo | **PDF** (A4 page per image, 1 cm margins, auto orientation; several images can be merged into one PDF; optional *scanned document* look that removes shadows and whitens the paper — handy for official papers photographed with a phone), PNG, JPG (quality), WEBP (lossy or lossless), BMP, TIFF, ICO, GIF |
 | **PDF** | continuous pages, zoom, remembers the page, **text search (Ctrl+F)** with jump to page and excerpt, copy a page's text | — | PNG / JPG / WEBP (one image per page, ~200 dpi), **TXT**, HTML |
 | **Word** .docx | headings, bold/italic, lists, tables, **embedded images** | — | PDF (**built-in PDF writer, no Microsoft Word needed**, images included; if Word happens to be installed it is used for a pixel-perfect layout), TXT, Markdown, HTML (images embedded) |
-| **Text & code** (txt, md, json, toml, yaml, xml, html, css, js, ts, rs, py, c/cpp, cs, java, go, sh, ps1, sql, lua, gd, srt…) | syntax highlighting, line numbers (correct even with word wrap), current line, **Markdown preview** (Ctrl+E) | full editing, **find / replace** (Ctrl+F / Ctrl+H, match case, replace all), **go to line** (Ctrl+G), Ctrl+S saves the file (previous version kept as a backup) | PDF, HTML, TXT |
+| **Markdown** .md | formatted page: headings, bold / italic / strikethrough, lists and task lists, quotes, inline code and code blocks (highlighted), tables, links (opened in your browser only when you click), local images (remote images are never loaded on their own); stays smooth on multi-MB files | **Read / Edit** switch (Ctrl+E), live preview beside the editor when the window is wide, Ctrl+S, warning on close with unsaved changes, atomic write, original encoding / BOM / line endings kept, warning if the file changed on disk meanwhile | PDF, HTML, TXT |
+| **Text & code** (txt, json, toml, yaml, xml, css, js, ts, rs, py, c/cpp, cs, java, go, sh, ps1, sql, lua, gd, srt…) | syntax highlighting, line numbers (correct even with word wrap), current line | full editing, **find / replace** (Ctrl+F / Ctrl+H, match case, replace all), **go to line** (Ctrl+G), Ctrl+S saves the file (previous version kept as a backup) | PDF, HTML, TXT |
 | **Audio** mp3, wav, m4a/aac, flac, wma, ogg | waveform, speed 0.25×–2×, loop | trim (MP3 is cut **without re-encoding**) | MP3 (128/192/320 kbit/s), WAV |
 | **Video** mp4, mov, m4v, mkv, avi, wmv, webm (with the matching codecs) | thumbnail timeline, frame by frame, speed 0.25×–2×, frame capture (PNG + clipboard), **subtitles** (.srt / .vtt next to the video or dropped on it, adjustable offset) | trim with handles: **fast** (no re-encoding, keyframe-aligned) or **frame-accurate** (re-encoded H.264) | MP4 (resize / quality), optimised GIF, MP3, WAV, PNG |
 
@@ -75,7 +76,7 @@ Results are saved next to the original (never overwritten) and can be **dragged*
 | Esc · Space (quick preview) | hide the preview opened with `--apercu` (separate instance that stays ready in the background, ← → open the neighbour file) |
 | C | capture the current video frame |
 | V · G / H | subtitles on/off · subtitle offset −/+ 0.1 s |
-| Ctrl+F · Ctrl+H · Ctrl+G · Ctrl+E | find (with autocomplete: Tab completes) · replace · go to line · Markdown preview (text, code; Ctrl+F also searches PDFs) |
+| Ctrl+F · Ctrl+H · Ctrl+G · Ctrl+E | find (with autocomplete: Tab completes) · replace · go to line · Read / Edit switch for Markdown (Ctrl+F also searches PDFs) |
 | Speed pill | click: faster · right click: slower · double click: 1× |
 | Tab · F / F11 | clean view · full screen |
 | Ctrl+O · Ctrl+W · Ctrl+Tab / Ctrl+Shift+Tab | open · close tab · next / previous tab |
@@ -142,6 +143,10 @@ Viewer --thumbs video.mp4                        # time the timeline thumbnails
 `--generer-tests` builds the test set used during development: images (a HEIC photo too when Windows' HEVC extension is installed), audio (mp3, wav, m4a, wma, flac), docx + pdf, 27 text/code files, short videos (one with a French `.srt` subtitle file), the 60 s game-like video with its subtitles and a synthetic video at your screen resolution (frame counter, sweeping bar, bouncing square, flash + beep every second, so stutter or A/V drift is obvious). It is not stored in the repository because of its size.
 
 Test switches (tests never disturb the user: the window is invisible and never takes the focus, sound is muted, settings are not written): `LECTEUR_SHOT=out.png` (+ `LECTEUR_SHOT_MS`, `LECTEUR_SIZE=800x560`, `LECTEUR_PPP=1.25`, `LECTEUR_DARK=0|1`, `LECTEUR_TABLE`, `LECTEUR_SCENE`, `LECTEUR_FOND`) renders and saves a screenshot, `LECTEUR_EVENTS="1000:move 30 780;1100:down;1300:move 300 780;1400:up"` replays mouse/keyboard input, `LECTEUR_FPS=1` prints rendering and decoding rates, `LECTEUR_TRACE=file` logs start-up steps. The full list is in [STACK.md](STACK.md) §5.
+
+## Open with
+
+Viewer opens by default everything listed above, **except web pages (`.html`, `.htm`)**, which stay with your browser: they are not registered in *Open with*, not offered as neighbouring files, and `Viewer --formats html` reports them as `explicit_only`. You can still open one explicitly (Open dialog, drag and drop). `Viewer --extensions` prints the list of extensions Viewer reads by default as JSON. Viewer never changes your Windows file associations, and never hands a file back to Windows.
 
 ## Known limitations
 

@@ -243,10 +243,12 @@ struct TxtV {
     saved: String,
     lang: String,
     wrap: bool,
-    lossy: bool,
+    /// Encodage et fins de ligne d'origine, remis tels quels à l'enregistrement
+    enc: crate::textdoc::Enc,
+    eol: crate::textdoc::Eol,
+    /// Taille et date du fichier à l'ouverture (ou au dernier enregistrement)
+    stamp: Option<crate::textdoc::Stamp>,
     truncated: bool,
-    /// Fins de ligne Windows (CR LF) à remettre à l'enregistrement
-    crlf: bool,
     ed: crate::editor::EditState,
 }
 
@@ -446,6 +448,9 @@ pub struct App {
     upd_installing: bool,
     /// Demande de fermeture (après installation d'une mise à jour)
     pub want_exit: bool,
+    /// Fermeture de la fenêtre déjà refusée une fois à cause de modifications non enregistrées
+    quit_warned: bool,
+    last_disk_check: Instant,
     /// Aperçu rapide en cours (Espace dans l'Explorateur) : Échap le referme
     preview: Option<Preview>,
     /// Palette de commandes Ctrl+K et aide F1 (socle)
@@ -557,6 +562,8 @@ impl App {
             upd_hidden: false,
             upd_installing: false,
             want_exit: false,
+            quit_warned: false,
+            last_disk_check: Instant::now(),
             preview: None,
             palette: { let mut pl = socle::ui::Palette::default(); pl.recent = s.palette_recent.clone(); pl },
             help_open: false,
@@ -932,16 +939,16 @@ impl App {
                     Ok(mut b) => {
                         let truncated = b.len() > MAX;
                         b.truncate(MAX);
-                        let crlf = b.windows(2).any(|w| w == b"\r\n");
-                        let (text, lossy) = match String::from_utf8(b) {
-                            Ok(s) => (s, false),
-                            Err(e) => (String::from_utf8_lossy(e.as_bytes()).into_owned(), true),
-                        };
-                        if lossy && text.chars().filter(|c| *c == '\u{FFFD}').count() > text.len() / 20 + 8 {
-                            View::Error(tr!("Fichier binaire : pas d'aperçu possible.").into())
-                        } else {
-                            let text = text.replace("\r\n", "\n");
-                            View::Text(Box::new(TxtV { saved: text.clone(), text, lang: kind::ext(&path), wrap: false, lossy, truncated, crlf, ed: Default::default() }))
+                        match crate::textdoc::decode(&b, truncated) {
+                            None => View::Error(tr!("Fichier binaire : pas d'aperçu possible.").into()),
+                            Some(d) => {
+                                let lang = kind::ext(&path);
+                                let mut ed = crate::editor::EditState::default();
+                                // un .md s'ouvre en Lecture (mise en forme) ; Ctrl+E passe en Édition
+                                ed.preview = matches!(lang.as_str(), "md" | "markdown");
+                                ed.md.base = path.parent().map(|d| d.to_path_buf());
+                                View::Text(Box::new(TxtV { saved: d.text.clone(), text: d.text, lang, wrap: false, enc: d.enc, eol: d.eol, stamp: crate::textdoc::stamp(&path), truncated, ed }))
+                            }
                         }
                     }
                     Err(e) => View::Error(e.to_string()),
@@ -1176,7 +1183,52 @@ impl App {
 
     // ---------- Boucle ----------
 
+    /// Fermeture de la fenêtre : refusée une fois s'il reste des modifications non enregistrées.
+    pub fn quit_ok(&mut self) -> bool {
+        if self.quit_warned || !self.tabs.iter().any(|t| t.dirty()) {
+            return true;
+        }
+        self.quit_warned = true;
+        self.say(tr!("Modifications non enregistrées : fermez à nouveau pour les abandonner."), true);
+        false
+    }
+
+    /// Clic sur un lien d'un fichier Markdown, relecture demandée, et fichier modifié ailleurs.
+    fn suivi_markdown(&mut self, ctx: &egui::Context) {
+        let i = self.active;
+        let Some(View::Text(v)) = self.tabs.get_mut(i).map(|t| &mut t.view) else { return };
+        let (lien, base) = (v.ed.md.link.take(), v.ed.md.base.clone());
+        let recharger = std::mem::take(&mut v.ed.reload);
+        if self.last_disk_check.elapsed() >= std::time::Duration::from_millis(1500) {
+            self.last_disk_check = Instant::now();
+            let path = self.tabs[i].path.clone();
+            if let View::Text(v) = &mut self.tabs[i].view {
+                if !v.ed.disk_changed && crate::textdoc::stamp(&path) != v.stamp {
+                    v.ed.disk_changed = true;
+                    self.toasts.info(tr!("Le fichier a changé sur le disque : rechargez-le avant d'enregistrer."));
+                }
+            }
+        }
+        if recharger {
+            let path = self.tabs[i].path.clone();
+            let tab = self.load(ctx, path, false);
+            self.tabs[i] = tab;
+        }
+        if let Some(url) = lien {
+            match crate::md::link_action(base.as_deref(), &url) {
+                crate::md::LinkAct::Web(u) => {
+                    if !crate::discret() {
+                        ctx.open_url(egui::OpenUrl::new_tab(u));
+                    }
+                }
+                crate::md::LinkAct::File(p) => self.open_paths(ctx, vec![p]),
+                crate::md::LinkAct::Ignore => self.toasts.info(tr!("Lien non ouvert : {l}", l = url)),
+            }
+        }
+    }
+
     fn tick(&mut self, ctx: &egui::Context) {
+        self.suivi_markdown(ctx);
         // Mises à jour
         if let Some(rx) = &self.upd_rx {
             if let Ok((manual, r)) = rx.try_recv() {
@@ -1995,6 +2047,14 @@ impl App {
         if !changed {
             return;
         }
+        // Le fichier a changé sur le disque depuis l'ouverture : on n'écrase pas (la copie reste possible)
+        if let (true, View::Text(v)) = (replace, &mut t.view) {
+            if v.ed.disk_changed || crate::textdoc::stamp(&path) != v.stamp {
+                v.ed.disk_changed = true;
+                self.toasts.error(tr!("Le fichier a changé sur le disque : rechargez-le, ou enregistrez une copie (Ctrl+Maj+S)."));
+                return;
+            }
+        }
         if replace {
             // L'original est copié dans Documents\Viewer\Sauvegardes avant d'être
             // remplacé ; si la copie échoue, on ne remplace rien.
@@ -2008,10 +2068,13 @@ impl App {
                 if v.truncated || v.text == v.saved {
                     return;
                 }
-                let out = if v.crlf { v.text.replace('\n', "\r\n") } else { v.text.clone() };
-                let r = socle::paths::write_atomic(&target, out.as_bytes());
+                // encodage, BOM et fins de ligne d'origine ; écriture atomique (fichier temporaire puis renommage)
+                let r = crate::textdoc::encode(&v.text, v.enc, v.eol).and_then(|o| socle::paths::write_atomic(&target, &o));
                 if r.is_ok() && replace {
                     v.saved = v.text.clone();
+                    v.stamp = crate::textdoc::stamp(&target);
+                    v.ed.disk_changed = false;
+                    self.quit_warned = false;
                 }
                 r
             }

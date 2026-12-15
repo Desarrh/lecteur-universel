@@ -7,6 +7,7 @@ mod docx;
 mod editor;
 pub use socle::icons;
 mod kind;
+mod md;
 mod media;
 mod moments;
 mod montage;
@@ -15,6 +16,7 @@ mod smtc;
 #[cfg(feature = "capture")]
 mod seq;
 mod subs;
+mod textdoc;
 #[cfg(feature = "dev")]
 mod testgen;
 mod update;
@@ -460,6 +462,9 @@ impl ApplicationHandler<UserEvent> for Runner {
                         a.close_preview();
                     }
                     gfx.window.request_redraw();
+                } else if self.app.as_mut().is_some_and(|a| !a.quit_ok()) {
+                    // modifications non enregistrées : un second clic sur la croix quitte
+                    gfx.window.request_redraw();
                 } else {
                     self.save();
                     el.exit();
@@ -806,7 +811,7 @@ fn main() {
     let _ = T0.set(Instant::now());
     {
         let a: Vec<String> = std::env::args().skip(1).take(1).collect();
-        let cli = a.first().is_some_and(|a| ["--formats", "--convert", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
+        let cli = a.first().is_some_and(|a| ["--formats", "--extensions", "--convert", "--assembler-pdf", "--fermer-apercu", "--quitter-apercu"].contains(&a.as_str()));
         let _ = NOM.set(resoudre_nom(cli));
     }
     socle::crash::install(app_name(), env!("CARGO_PKG_VERSION"));
@@ -854,8 +859,14 @@ fn main() {
             .into_iter()
             .map(|t| serde_json::json!({ "ext": t.ext(), "label": t.label(), "detail": t.hint(k) }))
             .collect();
-        let out = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "ext": ext, "supported": k != kind::Kind::Unknown, "targets": targets });
+        let out = serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "ext": ext, "supported": kind::par_defaut(&p), "explicit_only": kind::NAVIGATEUR.contains(&ext.as_str()), "targets": targets });
         println!("{out}");
+        std::process::exit(0);
+    }
+    // --extensions : extensions que Viewer ouvre par défaut (JSON, sans fenêtre). Les pages web
+    // (html, htm) n'y sont pas : elles restent au navigateur, Viewer ne les lit que si on les lui donne.
+    if args.first().map(|a| a == "--extensions").unwrap_or(false) {
+        println!("{}", serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "extensions": kind::lues(), "ouvrir_avec": kind::all_exts(), "navigateur": kind::NAVIGATEUR }));
         std::process::exit(0);
     }
     if args.first().map(|a| a == "--convert").unwrap_or(false) {

@@ -453,7 +453,7 @@ impl App {
                 ],
                 View::Text(v) => vec![
                     (tr!("{n} ligne|{n} lignes", n = v.text.lines().count()), tr!("{n} caractère|{n} caractères", n = v.text.chars().count())),
-                    (ext.to_uppercase(), if v.lossy { tr!("non UTF-8").into() } else { "UTF-8".into() }),
+                    (ext.to_uppercase(), v.enc.label().into()),
                     (kind::human_size(size), date),
                 ],
                 _ => vec![(ext.to_uppercase(), kind::human_size(size))],

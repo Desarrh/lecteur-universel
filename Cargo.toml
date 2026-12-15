@@ -1,6 +1,6 @@
 [package]
 name = "lecteur-universel"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 description = "Lightweight universal file viewer and converter for Windows"
 license = "GPL-3.0-or-later"
@@ -19,6 +19,8 @@ dev = []
 capture = []
 
 [dependencies]
+# Markdown : analyse seule (le rendu est dans src/md.rs)
+pulldown-cmark = { version = "0.13", default-features = false }
 egui = "0.37.0"
 egui_extras = { version = "0.37.0", default-features = false }
 egui-winit = { version = "0.37.0", default-features = false, features = ["clipboard", "links"] }

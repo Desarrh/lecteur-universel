@@ -435,6 +435,7 @@ impl App {
                 Act::Revert => {
                     if let Some(View::Text(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
                         v.text = v.saved.clone();
+                        v.ed.md.touch();
                     }
                 }
             }
@@ -1453,11 +1454,11 @@ impl App {
         };
         let ic = self.icones_haut(ui, la, inv, acts, true);
         self.onglets(ui, la, ic.left() - 20.0, acts);
-        let (lines, lossy, dirty, truncated) = match &self.tabs[self.active].view {
-            View::Text(v) => (v.text.lines().count(), v.lossy, v.text != v.saved, v.truncated),
-            _ => (0, false, false, false),
+        let (lines, enc, dirty, truncated) = match &self.tabs[self.active].view {
+            View::Text(v) => (v.text.lines().count(), v.enc.label(), v.text != v.saved, v.truncated),
+            _ => (0, "UTF-8", false, false),
         };
-        let mut infos = vec![ext.to_uppercase(), tr!("{n} ligne|{n} lignes", n = lines), if lossy { tr!("non UTF-8").into() } else { "UTF-8".to_string() }, kind::human_size(size)];
+        let mut infos = vec![ext.to_uppercase(), tr!("{n} ligne|{n} lignes", n = lines), enc.to_string(), kind::human_size(size)];
         if truncated {
             infos.push(tr!("tronqué à 8 Mo").into());
         }

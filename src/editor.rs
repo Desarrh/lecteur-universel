@@ -5,7 +5,7 @@ use socle::tr;
 use crate::icons::{self, Icon, Look};
 use crate::theme::Palette;
 use egui::text::{CCursor, CCursorRange, LayoutJob};
-use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Frame, Key, Margin, Modifiers, Rect, RichText, Stroke, TextFormat, Ui, pos2, vec2};
+use egui::{Align, Color32, CornerRadius, FontId, Frame, Key, Margin, Modifiers, Rect, RichText, Stroke, Ui, pos2, vec2};
 
 use socle::autocomplete::{Autocomplete, History};
 use std::sync::mpsc::Receiver;
@@ -87,7 +87,12 @@ pub struct EditState {
     pub hit: usize,
     pub goto_open: bool,
     pub goto: String,
+    /// Markdown : vrai = vue Lecture (mise en forme), faux = Édition
     pub preview: bool,
+    pub md: crate::md::MdView,
+    /// Le fichier a changé sur le disque depuis son ouverture ; `reload` : l'utilisateur veut le relire
+    pub disk_changed: bool,
+    pub reload: bool,
     focus_find: bool,
     focus_goto: bool,
     /// Après « aller à la ligne » : rendre le focus à l'éditeur (pas après une recherche)
@@ -197,6 +202,18 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
     if e && is_md {
         st.preview = !st.preview;
     }
+    if is_md {
+        st.md.check_len(text.len());
+    }
+    if is_md && st.preview {
+        // Lecture : la page mise en forme, sans les outils de recherche
+        Frame::new().fill(p.surface).inner_margin(Margin::symmetric(10, 6)).stroke(Stroke::new(1.0, p.border)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| mode_md(ui, st, p, read_only));
+        });
+        crate::md::show(ui, &mut st.md, text, p);
+        return;
+    }
     if esc {
         st.find_open = false;
         st.goto_open = false;
@@ -213,6 +230,9 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
             ui.spacing_mut().item_spacing.x = 6.0;
             let lk = Look { fg: p.text, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: false };
             let choisi = |on: bool| Look { bg: if on { p.sel_bg } else { Color32::TRANSPARENT }, ..lk };
+            if is_md {
+                mode_md(ui, st, p, read_only);
+            }
             if !st.find_open {
                 if icons::button(ui, Icon::Search, 28.0, lk, tr!("Rechercher (Ctrl+F)")).clicked() {
                     st.find_open = true;
@@ -274,9 +294,6 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if is_md && icons::button(ui, Icon::Eye, 28.0, choisi(st.preview), tr!("Aperçu Markdown (Ctrl+E)")).clicked() {
-                    st.preview = !st.preview;
-                }
                 if icons::button(ui, Icon::ListView, 28.0, choisi(*wrap), tr!("Retour à la ligne automatique")).clicked() {
                     *wrap = !*wrap;
                 }
@@ -330,9 +347,12 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
         }
     });
 
-    if is_md && st.preview {
-        markdown(ui, text, p);
-        return;
+    // Édition d'un .md : l'aperçu se place à droite quand la fenêtre est assez large
+    if is_md && ui.available_width() >= 980.0 {
+        let w = ui.available_width();
+        egui::Panel::right("md-apercu").resizable(true).default_size(w * 0.46).size_range(280.0..=w - 360.0).show(ui, |ui| {
+            crate::md::show(ui, &mut st.md, text, p);
+        });
     }
 
     // ---- Éditeur
@@ -377,6 +397,9 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
                     .id(id)
                     .layouter(&mut layouter)
                     .show(ui);
+                if out.response.changed() {
+                    st.md.touch();
+                }
                 let gp = out.galley_pos;
                 let galley = &out.galley;
                 let clip = ui.clip_rect();
@@ -435,193 +458,21 @@ pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mu
     });
 }
 
-// ---------------------------------------------------------------------------
-// Aperçu Markdown (titres, listes, citations, code, gras / italique / `code` / liens)
-
-fn inline(job: &mut LayoutJob, s: &str, size: f32, color: Color32, accent: Color32, code_bg: Color32, base_bold: bool) {
-    let chars: Vec<char> = s.chars().collect();
-    let (mut bold, mut italic, mut code) = (base_bold, false, false);
-    let mut buf = String::new();
-    let flush = |job: &mut LayoutJob, buf: &mut String, bold: bool, italic: bool, code: bool, link: bool| {
-        if buf.is_empty() {
-            return;
-        }
-        let fam = if code { FontFamily::Monospace } else if bold { FontFamily::Name("bold".into()) } else { FontFamily::Proportional };
-        let mut f = TextFormat::simple(FontId::new(if code { size * 0.92 } else { size }, fam), if link { accent } else { color });
-        f.italics = italic;
-        if code {
-            f.background = code_bg;
-        }
-        if link {
-            f.underline = Stroke::new(1.0, accent);
-        }
-        job.append(buf, 0.0, f);
-        buf.clear();
-    };
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '`' {
-            flush(job, &mut buf, bold, italic, code, false);
-            code = !code;
-            i += 1;
-            continue;
-        }
-        if !code && c == '*' && chars.get(i + 1) == Some(&'*') {
-            flush(job, &mut buf, bold, italic, code, false);
-            bold = !bold;
-            i += 2;
-            continue;
-        }
-        if !code && (c == '*' || c == '_') && chars.get(i + 1).is_some_and(|n| !n.is_whitespace()) || (!code && (c == '*' || c == '_') && italic) {
-            flush(job, &mut buf, bold, italic, code, false);
-            italic = !italic;
-            i += 1;
-            continue;
-        }
-        if !code && c == '!' && chars.get(i + 1) == Some(&'[') {
-            if let Some(close) = chars[i..].iter().position(|&x| x == ']').map(|k| k + i) {
-                if chars.get(close + 1) == Some(&'(') {
-                    if let Some(end) = chars[close..].iter().position(|&x| x == ')').map(|k| k + close) {
-                        flush(job, &mut buf, bold, italic, code, false);
-                        let alt: String = chars[i + 2..close].iter().collect();
-                        let mut f = TextFormat::simple(FontId::proportional(size * 0.85), color);
-                        f.background = code_bg;
-                        f.italics = true;
-                        job.append(&format!(" 🖼 {} ", tr!("image : {alt}", alt = alt)), 0.0, f);
-                        i = end + 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        if !code && c == '[' {
-            if let Some(close) = chars[i..].iter().position(|&x| x == ']').map(|k| k + i) {
-                if chars.get(close + 1) == Some(&'(') {
-                    if let Some(end) = chars[close..].iter().position(|&x| x == ')').map(|k| k + close) {
-                        flush(job, &mut buf, bold, italic, code, false);
-                        buf = chars[i + 1..close].iter().collect();
-                        flush(job, &mut buf, bold, italic, code, true);
-                        i = end + 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        buf.push(c);
-        i += 1;
+/// Bascule Lecture / Édition d'un fichier Markdown, et avertissement si le fichier a changé sur le disque.
+fn mode_md(ui: &mut Ui, st: &mut EditState, p: &Palette, read_only: bool) {
+    let mut i = usize::from(!st.preview);
+    if read_only {
+        i = 0;
     }
-    flush(job, &mut buf, bold, italic, code, false);
-}
-
-pub fn markdown(ui: &mut Ui, text: &str, p: &Palette) {
-    let paper = if p.dark { Color32::from_rgb(0x1A, 0x2C, 0x49) } else { Color32::WHITE };
-    let ink = if p.dark { p.text } else { Color32::from_rgb(0x1B, 0x24, 0x33) };
-    let code_bg = if p.dark { Color32::from_rgb(0x0D, 0x18, 0x2A) } else { Color32::from_rgb(0xF1, 0xEC, 0xE0) };
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.add_space(20.0);
-        ui.vertical_centered(|ui| {
-            let w = (ui.available_width() - 48.0).clamp(300.0, 820.0);
-            Frame::new().fill(paper).inner_margin(Margin::symmetric(48, 36)).show(ui, |ui| {
-                ui.set_width(w - 96.0);
-                ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
-                    let mut in_code = false;
-                    let mut code = String::new();
-                    let mut table: Vec<Vec<String>> = Vec::new();
-                    let flush_table = |ui: &mut Ui, table: &mut Vec<Vec<String>>| {
-                        if table.is_empty() {
-                            return;
-                        }
-                        let cols = table.iter().map(|r| r.len()).max().unwrap_or(1);
-                        egui::Grid::new(ui.next_auto_id()).striped(true).num_columns(cols).spacing(vec2(18.0, 6.0)).show(ui, |ui| {
-                            for (i, row) in table.iter().enumerate() {
-                                for c in row {
-                                    let mut job = LayoutJob::default();
-                                    inline(&mut job, c, 14.0, ink, p.accent, code_bg, i == 0);
-                                    ui.label(job);
-                                }
-                                ui.end_row();
-                            }
-                        });
-                        ui.add_space(8.0);
-                        table.clear();
-                    };
-                    for raw in text.lines() {
-                        let tl = raw.trim();
-                        if tl.starts_with('|') && !in_code {
-                            let cells: Vec<String> = tl.trim_matches('|').split('|').map(|c| c.trim().to_string()).collect();
-                            let sep = cells.iter().all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'));
-                            if !sep && cells.iter().any(|c| !c.is_empty()) {
-                                table.push(cells);
-                            }
-                            continue;
-                        }
-                        flush_table(ui, &mut table);
-                        let line = raw.trim_end();
-                        if line.trim_start().starts_with("```") {
-                            if in_code {
-                                Frame::new().fill(code_bg).corner_radius(CornerRadius::same(6)).inner_margin(Margin::same(10)).show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.label(RichText::new(code.trim_end()).monospace().size(13.0).color(ink));
-                                });
-                                ui.add_space(6.0);
-                                code.clear();
-                            }
-                            in_code = !in_code;
-                            continue;
-                        }
-                        if in_code {
-                            code.push_str(raw);
-                            code.push('\n');
-                            continue;
-                        }
-                        let t = line.trim_start();
-                        if t.is_empty() {
-                            ui.add_space(8.0);
-                            continue;
-                        }
-                        if t == "---" || t == "***" || t == "___" {
-                            ui.separator();
-                            continue;
-                        }
-                        let mut job = LayoutJob::default();
-                        job.wrap.max_width = ui.available_width();
-                        let hashes = t.chars().take_while(|c| *c == '#').count();
-                        if (1..=6).contains(&hashes) && t[hashes..].starts_with(' ') {
-                            let size = [28.0, 23.0, 19.0, 17.0, 15.5, 15.0][hashes - 1];
-                            ui.add_space(if hashes <= 2 { 12.0 } else { 6.0 });
-                            inline(&mut job, t[hashes..].trim(), size, ink, p.accent, code_bg, true);
-                            ui.label(job);
-                            if hashes <= 2 {
-                                ui.separator();
-                            }
-                            continue;
-                        }
-                        let indent = (line.len() - t.len()) as f32 * 6.0;
-                        let (prefix, body) = if let Some(r) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")).or_else(|| t.strip_prefix("+ ")) {
-                            ("•  ".to_string(), r)
-                        } else if let Some(k) = t.find(". ").filter(|k| *k <= 3 && t[..*k].chars().all(|c| c.is_ascii_digit())) {
-                            (format!("{}.  ", &t[..k]), &t[k + 2..])
-                        } else if let Some(r) = t.strip_prefix("> ") {
-                            ("▍ ".to_string(), r)
-                        } else {
-                            (String::new(), t)
-                        };
-                        if !prefix.is_empty() {
-                            job.append(&prefix, indent, TextFormat::simple(FontId::proportional(15.0), if prefix.starts_with('▍') { p.accent } else { ink }));
-                        }
-                        let col = if prefix.starts_with('▍') { p.muted } else { ink };
-                        inline(&mut job, body, 15.0, col, p.accent, code_bg, false);
-                        ui.label(job);
-                        ui.add_space(3.0);
-                    }
-                    flush_table(ui, &mut table);
-                    if in_code && !code.is_empty() {
-                        ui.label(RichText::new(code.trim_end()).monospace().size(13.0).color(ink));
-                    }
-                });
-            });
-        });
-        ui.add_space(20.0);
-    });
+    let items = [(Some(Icon::Eye), tr!("Lire")), (Some(Icon::Edit), tr!("Éditer"))];
+    if socle::ui::segmented(ui, p, &mut i, if read_only { &items[..1] } else { &items[..] }) {
+        st.preview = i == 0;
+    }
+    ui.label(RichText::new(tr!("Ctrl+E")).size(11.5).color(p.muted));
+    if st.disk_changed {
+        ui.label(RichText::new(tr!("⚠ Le fichier a changé sur le disque")).size(12.5).color(p.live));
+        if ui.add(egui::Button::new(RichText::new(tr!("Recharger")).size(12.5))).on_hover_text(tr!("Relit le fichier ; vos modifications non enregistrées sont perdues")).clicked() {
+            st.reload = true;
+        }
+    }
 }

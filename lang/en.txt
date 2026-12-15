@@ -342,3 +342,17 @@ Image vidéo précédente = Previous video frame
 Image vidéo suivante = Next video frame
 Sous-titres plus tôt = Subtitles earlier
 Sous-titres plus tard = Subtitles later
+
+# --- Markdown, encodage, fichier modifié ailleurs ---
+Lire = Read
+Éditer = Edit
+Ctrl+E = Ctrl+E
+⚠ Le fichier a changé sur le disque = ⚠ The file changed on disk
+Recharger = Reload
+Relit le fichier ; vos modifications non enregistrées sont perdues = Reloads the file; your unsaved changes will be lost
+Le fichier a changé sur le disque : rechargez-le avant d'enregistrer. = The file changed on disk. Reload it before saving.
+Le fichier a changé sur le disque : rechargez-le, ou enregistrez une copie (Ctrl+Maj+S). = The file changed on disk. Reload it, or save a copy (Ctrl+Shift+S).
+Lien non ouvert : {l} = Link not opened: {l}
+🖼 {alt} (image distante, non chargée) = 🖼 {alt} (remote image, not loaded)
+🖼 {alt} (image introuvable) = 🖼 {alt} (image not found)
+« {c} » n'existe pas en Windows-1252 : supprimez ou remplacez ce caractère, puis enregistrez = "{c}" can't be saved in Windows-1252. Remove or replace this character, then save again.
