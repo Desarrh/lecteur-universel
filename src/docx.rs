@@ -104,11 +104,10 @@ pub fn parse(path: &str) -> Result<Vec<Block>, String> {
                                 let v = String::from_utf8_lossy(&a.value).to_lowercase();
                                 if v == "title" || v == "titre" {
                                     level = 1;
-                                } else if let Some(rest) = v.strip_prefix("heading").or_else(|| v.strip_prefix("titre")) {
-                                    if let Ok(d) = rest.trim().parse::<u8>() {
+                                } else if let Some(rest) = v.strip_prefix("heading").or_else(|| v.strip_prefix("titre"))
+                                    && let Ok(d) = rest.trim().parse::<u8>() {
                                         level = d.clamp(1, 4) + 1;
                                     }
-                                }
                                 if v.contains("list") || v.contains("liste") {
                                     list = true;
                                 }
@@ -141,7 +140,7 @@ pub fn parse(path: &str) -> Result<Vec<Block>, String> {
                 cur.text.push_str(&s);
             }
             Event::GeneralRef(g) if in_t => {
-                let n: &[u8] = &g;
+                let n: &[u8] = g;
                 let s = match n {
                     b"amp" => "&",
                     b"lt" => "<",
@@ -181,11 +180,10 @@ pub fn parse(path: &str) -> Result<Vec<Block>, String> {
                 }
                 b"tbl" => {
                     depth_tbl -= 1;
-                    if depth_tbl == 0 {
-                        if let Some(t) = table.take() {
+                    if depth_tbl == 0
+                        && let Some(t) = table.take() {
                             out.push(Block::Table(t));
                         }
-                    }
                 }
                 _ => {}
             },

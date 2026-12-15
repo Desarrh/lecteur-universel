@@ -70,7 +70,7 @@ pub fn decode(b: &[u8], truncated: bool) -> Option<Doc> {
         if body.len() % 2 != 0 {
             return None;
         }
-        let units: Vec<u16> = body.chunks_exact(2).map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
+        let units: Vec<u16> = body.as_chunks::<2>().0.iter().map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
         (if le { Enc::Utf16Le } else { Enc::Utf16Be }, String::from_utf16(&units).ok()?)
     } else if let Some(t) = utf8(b, truncated) {
         (Enc::Utf8, t)

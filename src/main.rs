@@ -1,4 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Choix de style assumés : fonctions de dessin à nombreux paramètres, types de tuples explicites,
+// boucles à indices parallèles, pixels RGBA lus par blocs de 4.
+#![allow(clippy::type_complexity, clippy::too_many_arguments, clippy::needless_range_loop, clippy::chunks_exact_to_as_chunks)]
 
 mod app;
 mod clip;
@@ -267,11 +270,10 @@ impl Runner {
                 let _ = image::save_buffer(&shot, &rgba, w.get(), h.get(), image::ColorType::Rgba8);
                 // LECTEUR_SHOT_PW : aussi la fenêtre composée par Windows (sous-fenêtre vidéo GPU
                 // comprise), par PrintWindow sur la fenêtre de test invisible
-                if std::env::var_os("LECTEUR_SHOT_PW").is_some() {
-                    if let Some((cw, ch, px)) = app.parent_hwnd.and_then(socle::testmode::capture) {
+                if std::env::var_os("LECTEUR_SHOT_PW").is_some()
+                    && let Some((cw, ch, px)) = app.parent_hwnd.and_then(socle::testmode::capture) {
                         let _ = image::save_buffer(format!("{shot}.pw.png"), &px, cw, ch, image::ColorType::Rgba8);
                     }
-                }
                 let _ = std::fs::write(format!("{shot}.txt"), app.status_line());
                 std::process::exit(0);
             }
@@ -347,12 +349,11 @@ impl Runner {
         if let Some(app) = self.app.as_mut() {
             app.settings_flush();
             let mut s = app.save_state();
-            if let Some(g) = &self.gfx {
-                if !app.fullscreen && !g.window.is_maximized() {
+            if let Some(g) = &self.gfx
+                && !app.fullscreen && !g.window.is_maximized() {
                     let sz = g.window.inner_size().to_logical::<f32>(g.window.scale_factor());
                     s.window = Some((sz.width, sz.height));
                 }
-            }
             s.save();
         }
     }
@@ -381,6 +382,11 @@ impl ApplicationHandler<UserEvent> for Runner {
         // Mode discret (règle n°0) : créée invisible et sans focus, puis rendue transparente
         // par le socle (opacité 0, traversée par la souris, jamais active, hors barre des tâches).
         let attrs = if discret() { attrs.with_visible(false).with_active(false) } else { attrs };
+        // Test : LECTEUR_POS=x,y place la fenêtre (le fond « Windows » dépend de sa place)
+        let attrs = match std::env::var("LECTEUR_POS").ok().and_then(|v| v.split_once(',').map(|(x, y)| (x.parse::<i32>().unwrap_or(0), y.parse::<i32>().unwrap_or(0)))).filter(|_| discret()) {
+            Some((x, y)) => attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)),
+            None => attrs,
+        };
         let attrs = match ppp {
             Some(z) => attrs.with_inner_size(winit::dpi::PhysicalSize::new((w * z) as u32, (h * z) as u32)),
             None => attrs,
@@ -405,11 +411,12 @@ impl ApplicationHandler<UserEvent> for Runner {
             trace("App::new (polices, thème)");
             {
                 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-                if let Ok(h) = window.window_handle() {
-                    if let RawWindowHandle::Win32(w) = h.as_raw() {
+                if let Ok(h) = window.window_handle()
+                    && let RawWindowHandle::Win32(w) = h.as_raw() {
                         a.parent_hwnd = Some(w.hwnd.get());
+                        // fond « Windows » : le vrai fond d'écran à sa vraie place (socle)
+                        a.hab.set_fenetre(w.hwnd.get());
                     }
-                }
             }
             if !self.launch.is_empty() {
                 // Ouvert depuis l'Explorateur : A est déjà la vue épurée (le contenu, son titre,
@@ -425,11 +432,10 @@ impl ApplicationHandler<UserEvent> for Runner {
             }
             a.test_env(&self.ctx);
             a.preview_only = self.launch_preview;
-            if !discret() {
-                if let Some(msg) = socle::crash::pending_toast(app_name(), "Viewer") {
+            if !discret()
+                && let Some(msg) = socle::crash::pending_toast(app_name(), "Viewer") {
                     a.toasts.error(msg);
                 }
-            }
             if !self.launch_preview && !discret() {
                 a.auto_update_check();
             }
@@ -473,6 +479,12 @@ impl ApplicationHandler<UserEvent> for Runner {
                 }
             }
             WindowEvent::RedrawRequested => self.paint(),
+            // le fond « Windows » dépend de la place de la fenêtre
+            WindowEvent::Moved(_) => {
+                if self.app.as_ref().is_some_and(|a| a.hab.suit_le_bureau()) {
+                    gfx.window.request_redraw();
+                }
+            }
             WindowEvent::HoveredFile(_) => {
                 if let Some(a) = self.app.as_mut() {
                     a.drop_hover = true;
@@ -581,8 +593,8 @@ impl ApplicationHandler<UserEvent> for Runner {
             if empty && self.launch_preview && self.app.as_ref().is_some_and(|a| a.video_used && !a.busy()) {
                 // Après une vidéo, le pilote graphique reste chargé (≈ 90 Mo que Windows ne rend
                 // pas). On passe la main à une instance de veille neuve et légère, puis on quitte.
-                if let Ok(exe) = std::env::current_exe() {
-                    if std::process::Command::new(exe).arg("--apercu-veille").arg(std::process::id().to_string()).spawn().is_ok() {
+                if let Ok(exe) = std::env::current_exe()
+                    && std::process::Command::new(exe).arg("--apercu-veille").arg(std::process::id().to_string()).spawn().is_ok() {
                         trace("aperçu recyclé (vidéo vue)");
                         // Fin immédiate, sans démontage (Media Foundation et le pilote mettent 1 à 2 s) :
                         // le verrou d'instance unique est libéré tout de suite pour la relève.
@@ -593,7 +605,6 @@ impl ApplicationHandler<UserEvent> for Runner {
                         }
                         std::process::exit(0);
                     }
-                }
             }
             if empty {
                 // egui ne libère les textures qu'à l'image suivante : deux images « à vide » une fois
@@ -800,6 +811,13 @@ pub fn fond_de_test(a: &mut socle::theme::Apparence) {
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let defaut = |v: &str| windir.join(r"Web\Wallpaper").join(v);
     let image = |var: &str, d: &str| Source::Image { chemin: std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| defaut(d)) };
+    // LECTEUR_FOND_WINDOWS=1 : le vrai fond « Windows » (lu, jamais modifié)
+    if std::env::var_os("LECTEUR_FOND_WINDOWS").is_some() {
+        for f in a.fond.iter_mut().chain(a.vues.values_mut()) {
+            f.source = Source::FondWindows;
+        }
+        return;
+    }
     if let Some(f) = a.fond.as_mut().filter(|f| !f.source.est_uni()) {
         f.source = image("LECTEUR_FOND", r"ThemeC\img30.jpg");
     }
@@ -857,11 +875,10 @@ fn instance_name(preview: bool) -> String {
 /// Affiche une fenêtre de test sans jamais déranger l'utilisateur (`socle::testmode::hide`).
 fn discret_show(w: &Window) {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    if let Ok(h) = w.window_handle() {
-        if let RawWindowHandle::Win32(h) = h.as_raw() {
+    if let Ok(h) = w.window_handle()
+        && let RawWindowHandle::Win32(h) = h.as_raw() {
             socle::testmode::hide(h.hwnd.get());
         }
-    }
 }
 
 /// Attend la fin d'un processus (au plus `ms`).
@@ -971,11 +988,10 @@ fn main() {
     // --apercu-veille <pid> : instance d'aperçu neuve qui prend le relais de <pid> (recyclage après
     // une vidéo). Elle attend sa fin pour ne pas lui envoyer ses propres arguments.
     let standby = args.iter().any(|a| a == "--apercu-veille");
-    if standby {
-        if let Some(pid) = args.iter().skip_while(|a| *a != "--apercu-veille").nth(1).and_then(|p| p.parse::<u32>().ok()) {
+    if standby
+        && let Some(pid) = args.iter().skip_while(|a| *a != "--apercu-veille").nth(1).and_then(|p| p.parse::<u32>().ok()) {
             wait_process(pid, 10_000); // le démontage du pilote graphique peut prendre plusieurs secondes sous charge
         }
-    }
     let launch_preview = (args.iter().any(|a| a == "--apercu") && !launch.is_empty()) || standby;
     // Instance unique (socle : mutex + tube nommé) : un 2ᵉ lancement ajoute un onglet dans la
     // fenêtre existante ; un aperçu va à l'instance d'aperçu, séparée de la fenêtre de travail.

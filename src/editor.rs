@@ -48,12 +48,11 @@ impl SearchAc {
     /// Champ de recherche avec suggestions. Une recherche validée (Entrée) entre dans l'historique.
     #[allow(clippy::too_many_arguments)]
     pub fn field(&mut self, ui: &mut Ui, p: &Palette, id: egui::Id, text: &mut String, hint: &str, width: f32, hist: &mut History) -> socle::ui::AutoResponse {
-        if let Some(rx) = &self.rx {
-            if let Ok(w) = rx.try_recv() {
+        if let Some(rx) = &self.rx
+            && let Ok(w) = rx.try_recv() {
                 self.ac.set_candidates(w);
                 self.rx = None;
             }
-        }
         let r = socle::ui::autocomplete_field(ui, p, id, &mut self.field, &self.ac, text, hint, width);
         if let Some(s) = r.submitted.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             hist.record(s);
@@ -164,7 +163,6 @@ fn line_start(s: &str, line: usize) -> usize {
 }
 
 /// Barre d'outils + éditeur. Renvoie vrai si le texte a été modifié par un remplacement.
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 pub fn show(ui: &mut Ui, text: &mut String, lang: &str, wrap: &mut bool, st: &mut EditState, read_only: bool, p: &Palette, hist: &mut History) {
     let id = egui::Id::unique("editor");

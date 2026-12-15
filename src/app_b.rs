@@ -348,16 +348,14 @@ impl App {
                     t.sel = (None, None);
                 }
                 if kind == Kind::Video {
-                    if out(ui, &mut ty, "ip", Icon::StepBack, false, tr!("Image précédente ( , )"), 0.0).clicked() {
-                        if let Some(pl) = m.p.as_mut() {
+                    if out(ui, &mut ty, "ip", Icon::StepBack, false, tr!("Image précédente ( , )"), 0.0).clicked()
+                        && let Some(pl) = m.p.as_mut() {
                             pl.step(false);
                         }
-                    }
-                    if out(ui, &mut ty, "is", Icon::StepFwd, false, tr!("Image suivante ( . )"), 0.0).clicked() {
-                        if let Some(pl) = m.p.as_mut() {
+                    if out(ui, &mut ty, "is", Icon::StepFwd, false, tr!("Image suivante ( . )"), 0.0).clicked()
+                        && let Some(pl) = m.p.as_mut() {
                             pl.step(true);
                         }
-                    }
                     if out(ui, &mut ty, "cap", Icon::Camera, false, tr!("Capturer l'image (C) · PNG + presse-papiers"), 14.0).clicked() {
                         acts.push(Act::Capture);
                     }
@@ -1006,13 +1004,11 @@ pub(super) fn trim_strip(ui: &mut Ui, r: Rect, pl: &mut Player, sel: &mut (Optio
             }
         }
     }
-    if resp.drag_stopped() {
-        if let (Some(a), Some(b)) = *sel {
-            if a <= 0.01 && b >= dur - 0.01 {
+    if resp.drag_stopped()
+        && let (Some(a), Some(b)) = *sel
+            && a <= 0.01 && b >= dur - 0.01 {
                 *sel = (None, None);
             }
-        }
-    }
     let hp = ui.input(|i| i.pointer.hover_pos()).unwrap_or_default();
     if hl.expand(6.0).contains(hp) || hr.expand(6.0).contains(hp) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);

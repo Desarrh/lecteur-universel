@@ -210,15 +210,13 @@ fn spawn_image_load(path: PathBuf, wake: Arc<dyn Fn() + Send + Sync>, cancel: so
     std::thread::spawn(move || {
         let ext = kind::ext(&path);
         let big = std::fs::metadata(&path).map(|m| m.len() > 300_000).unwrap_or(false);
-        if big && matches!(ext.as_str(), "jpg" | "jpeg" | "jfif" | "heic" | "heif" | "avif" | "tif" | "tiff") {
-            if let Ok((img, orig)) = crate::wic::decode_scaled(&path.to_string_lossy(), 2560) {
-                if orig.0.max(orig.1) > 2560 {
+        if big && matches!(ext.as_str(), "jpg" | "jpeg" | "jfif" | "heic" | "heif" | "avif" | "tif" | "tiff")
+            && let Ok((img, orig)) = crate::wic::decode_scaled(&path.to_string_lossy(), 2560)
+                && orig.0.max(orig.1) > 2560 {
                     let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
                     let _ = tx.send(ImgMsg::Preview(ci, orig));
                     wake();
                 }
-            }
-        }
         match crate::wic::open_any_with(&path, &cancel) {
             Ok(img) => {
                 let disp = display_copy(&img);
@@ -451,7 +449,10 @@ pub struct App {
     infos: Option<dialogues::InfosDlg>,
     lot: Option<dialogues::LotDlg>,
     modale_test: bool,
-    upd_installing: bool,
+    /// Installation d'une mise à jour (socle) : avancement, erreurs, relance vérifiée
+    installation: socle::update::Installation,
+    /// Chemin de l'exe au démarrage (avant son éventuel renommage par une mise à jour)
+    exe: Option<PathBuf>,
     /// Demande de fermeture (après installation d'une mise à jour)
     pub want_exit: bool,
     /// Fermeture de la fenêtre déjà refusée une fois à cause de modifications non enregistrées
@@ -569,7 +570,8 @@ impl App {
             infos: None,
             lot: None,
             modale_test: false,
-            upd_installing: false,
+            installation: Default::default(),
+            exe: std::env::current_exe().ok(),
             want_exit: false,
             quit_warned: false,
             last_disk_check: Instant::now(),
@@ -611,10 +613,10 @@ impl App {
         }
     }
 
-    fn install_update(&mut self) {
+    fn install_update(&mut self, ctx: &egui::Context) {
         let Some(r) = self.update.clone() else { return };
-        self.upd_installing = true;
-        self.start_job(tr!("Mise à jour v{v}", v = r.version), move |pr| crate::update::install(&r, pr).map(|p| vec![p]));
+        let c = ctx.clone();
+        self.installation.lancer(&crate::update::updater(), &r, move || c.request_repaint());
     }
 
     /// Réglages de test (captures automatiques) : LECTEUR_DARK=0|1, LECTEUR_TABLE (mode B),
@@ -706,11 +708,10 @@ impl App {
                         if let Some(sr) = m.sub_rect {
                             cuts.push(px(&sr));
                         }
-                        if vw.place(r, &cuts) {
-                            if let Some(p) = &m.p {
+                        if vw.place(r, &cuts)
+                            && let Some(p) = &m.p {
                                 p.set_output(r.2, r.3);
                             }
-                        }
                     }
                     _ => vw.hide(),
                 }
@@ -797,13 +798,11 @@ impl App {
         let (mut prev_active, mut prev_panels, mut hide_after) = (self.active, self.panels, hide_after);
         if let Some(old) = self.preview.take() {
             (prev_active, prev_panels, hide_after) = (old.prev_active, old.prev_panels, old.hide_after);
-            if old.own_tab {
-                if let Some(i) = self.tabs.iter().position(|t| t.path == old.path) {
-                    if !self.tabs[i].dirty() {
+            if old.own_tab
+                && let Some(i) = self.tabs.iter().position(|t| t.path == old.path)
+                    && !self.tabs[i].dirty() {
                         self.close(i);
                     }
-                }
-            }
         }
         if self.preview_only {
             for i in (0..self.tabs.len()).rev() {
@@ -830,8 +829,8 @@ impl App {
             return;
         }
         let Some(pv) = self.preview.take() else { return };
-        if pv.own_tab {
-            if let Some(i) = self.tabs.iter().position(|t| t.path == pv.path) {
+        if pv.own_tab
+            && let Some(i) = self.tabs.iter().position(|t| t.path == pv.path) {
                 self.close(i);
                 if self.tabs.iter().any(|t| t.path == pv.path) {
                     // modifications non enregistrées : on garde l'onglet (le toast l'explique)
@@ -839,7 +838,6 @@ impl App {
                     return;
                 }
             }
-        }
         self.panels = pv.prev_panels;
         if pv.prev_active < self.tabs.len() {
             self.active = pv.prev_active;
@@ -860,11 +858,10 @@ impl App {
         use crate::smtc::Btn;
         match b {
             Btn::PlayPause => {
-                if let Some(View::Media(m)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
-                    if let Some(p) = m.p.as_mut() {
+                if let Some(View::Media(m)) = self.tabs.get_mut(self.active).map(|t| &mut t.view)
+                    && let Some(p) = m.p.as_mut() {
                         p.toggle();
                     }
-                }
             }
             Btn::Next => self.neighbour(ctx, 1),
             Btn::Previous => self.neighbour(ctx, -1),
@@ -1176,11 +1173,10 @@ impl App {
     pub(crate) fn neighbours(&mut self, i: usize) -> Arc<Vec<PathBuf>> {
         let Some(t) = self.tabs.get_mut(i) else { return Arc::default() };
         let stamp = t.path.parent().and_then(|d| std::fs::metadata(d).ok()).and_then(|m| m.modified().ok());
-        if let Some((s, l)) = &t.nb {
-            if *s == stamp {
+        if let Some((s, l)) = &t.nb
+            && *s == stamp {
                 return l.clone();
             }
-        }
         let l = Arc::new(kind::neighbours(&t.path));
         t.nb = Some((stamp, l.clone()));
         l
@@ -1213,12 +1209,11 @@ impl App {
         if self.last_disk_check.elapsed() >= std::time::Duration::from_millis(1500) {
             self.last_disk_check = Instant::now();
             let path = self.tabs[i].path.clone();
-            if let View::Text(v) = &mut self.tabs[i].view {
-                if !v.ed.disk_changed && crate::textdoc::stamp(&path) != v.stamp {
+            if let View::Text(v) = &mut self.tabs[i].view
+                && !v.ed.disk_changed && crate::textdoc::stamp(&path) != v.stamp {
                     v.ed.disk_changed = true;
                     self.toasts.info(tr!("Le fichier a changé sur le disque : rechargez-le avant d'enregistrer."));
                 }
-            }
         }
         if recharger {
             let path = self.tabs[i].path.clone();
@@ -1242,8 +1237,8 @@ impl App {
         self.suivi_markdown(ctx);
         self.modale_de_test();
         // Mises à jour
-        if let Some(rx) = &self.upd_rx {
-            if let Ok((manual, r)) = rx.try_recv() {
+        if let Some(rx) = &self.upd_rx
+            && let Ok((manual, r)) = rx.try_recv() {
                 self.upd_rx = None;
                 match r {
                     Ok(Some(rel)) => {
@@ -1255,27 +1250,6 @@ impl App {
                     _ => {}
                 }
             }
-        }
-        if self.upd_installing {
-            if let Some(j) = &self.job {
-                let done = j.done.lock().ok().and_then(|mut d| d.take());
-                if let Some(r) = done {
-                    self.job = None;
-                    self.upd_installing = false;
-                    match r {
-                        Ok(paths) => {
-                            if let Some(exe) = paths.first() {
-                                // l'aperçu en veille (ancienne version) quitte aussi
-                                let _ = std::process::Command::new(exe).arg("--quitter-apercu").spawn();
-                                crate::update::relaunch(exe);
-                            }
-                            self.want_exit = true;
-                        }
-                        Err(e) => self.say(tr!("Mise à jour impossible : {e}", e = e), true),
-                    }
-                }
-            }
-        }
         // Travail de conversion
         if let Some(j) = &self.job {
             let r = j.done.lock().ok().and_then(|mut d| d.take());
@@ -1301,12 +1275,11 @@ impl App {
         for (i, t) in self.tabs.iter_mut().enumerate() {
             match &mut t.view {
                 View::Media(m) => {
-                    if let Some(rx) = &m.peaks_rx {
-                        if let Ok(pk) = rx.try_recv() {
+                    if let Some(rx) = &m.peaks_rx
+                        && let Ok(pk) = rx.try_recv() {
                             m.peaks = Some(pk);
                             m.peaks_rx = None;
                         }
-                    }
                     if let Some(rx) = &m.thumbs_rx {
                         while let Ok((i, img)) = rx.try_recv() {
                             let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
@@ -1319,12 +1292,11 @@ impl App {
                             }
                         }
                     }
-                    if let Some(rx) = &m.moments_rx {
-                        if let Ok(v) = rx.try_recv() {
+                    if let Some(rx) = &m.moments_rx
+                        && let Ok(v) = rx.try_recv() {
                             m.moments = Some(v);
                             m.moments_rx = None;
                         }
-                    }
                     let Some(p) = m.p.as_mut() else { continue };
                     p.poll();
                     // L2 : points forts d'une vidéo de plus de 20 s (pas dans l'aperçu rapide, qui reste léger)
@@ -1375,12 +1347,11 @@ impl App {
                             m.still = None;
                             m.still_job = None;
                         } else {
-                            if let Some((_, _, rx)) = &m.still_job {
-                                if let Ok((w, h, px)) = rx.try_recv() {
+                            if let Some((_, _, rx)) = &m.still_job
+                                && let Ok((w, h, px)) = rx.try_recv() {
                                     let t = m.still_job.take().map(|j| j.0).unwrap_or(now);
                                     m.still = Some((t, w, h, px));
                                 }
-                            }
                             let a_jour = |t: f64| (t - now).abs() < 0.05;
                             let ok = m.still.as_ref().is_some_and(|s| a_jour(s.0) && (s.1, s.2) == want);
                             let en_cours = m.still_job.as_ref().is_some_and(|j| a_jour(j.0) && j.1 == want);
@@ -1464,8 +1435,8 @@ impl App {
                     }
                 }
                 View::Pdf(v) => {
-                    if let Some(rx) = &v.texts_rx {
-                        if let Ok(r) = rx.try_recv() {
+                    if let Some(rx) = &v.texts_rx
+                        && let Ok(r) = rx.try_recv() {
                             v.texts_rx = None;
                             match r {
                                 Ok(t) => v.texts = Some(t),
@@ -1475,7 +1446,6 @@ impl App {
                                 }
                             }
                         }
-                    }
                     if let (Some(pg), Some(t)) = (v.copy_page, v.texts.as_ref()) {
                         let txt = t.get(pg as usize).cloned().unwrap_or_default();
                         v.copy_page = None;
@@ -1718,11 +1688,10 @@ impl App {
                 }
                 if pressed(Key::Home) && shift {
                     // Revient au début de la sélection
-                    if let Some((a, _)) = t.range() {
-                        if let Some(p) = t.player() {
+                    if let Some((a, _)) = t.range()
+                        && let Some(p) = t.player() {
                             p.seek(a);
                         }
-                    }
                 }
                 if kind == Kind::Video && a("capture") {
                     self.capture();
@@ -1792,11 +1761,10 @@ impl App {
         let mut v = Vec::new();
         for e in ordre {
             let Some(r) = e.raccourci else { continue };
-            if (r.mods.ctrl || r.mods.alt) == avec_mods && r.appuye(ctx) {
-                if let Some(id) = ID_TOUCHES.iter().find(|i| **i == e.id) {
+            if (r.mods.ctrl || r.mods.alt) == avec_mods && r.appuye(ctx)
+                && let Some(id) = ID_TOUCHES.iter().find(|i| **i == e.id) {
                     v.push(*id);
                 }
-            }
         }
         v
     }
@@ -1986,13 +1954,12 @@ impl App {
     }
 
     fn undo_image(&mut self) {
-        if let Some(View::Image(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
-            if let Some((img, _)) = v.undo.pop() {
+        if let Some(View::Image(v)) = self.tabs.get_mut(self.active).map(|t| &mut t.view)
+            && let Some((img, _)) = v.undo.pop() {
                 v.img = img;
                 v.history.pop();
                 v.dirty = true;
             }
-        }
     }
 
     fn edit_image(&mut self, what: &str) {
@@ -2060,13 +2027,12 @@ impl App {
             return;
         }
         // Le fichier a changé sur le disque depuis l'ouverture : on n'écrase pas (la copie reste possible)
-        if let (true, View::Text(v)) = (replace, &mut t.view) {
-            if v.ed.disk_changed || crate::textdoc::stamp(&path) != v.stamp {
+        if let (true, View::Text(v)) = (replace, &mut t.view)
+            && (v.ed.disk_changed || crate::textdoc::stamp(&path) != v.stamp) {
                 v.ed.disk_changed = true;
                 self.toasts.error(tr!("Le fichier a changé sur le disque : rechargez-le, ou enregistrez une copie (Ctrl+Maj+S)."));
                 return;
             }
-        }
         if replace {
             // L'original est copié dans Documents\Viewer\Sauvegardes avant d'être
             // remplacé ; si la copie échoue, on ne remplace rien.

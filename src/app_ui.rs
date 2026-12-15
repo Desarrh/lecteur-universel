@@ -158,7 +158,7 @@ fn regle(ui: &Ui, x0: f32, x1: f32, y: f32, dur: f64, doux: Color32) {
     let mut k = 0u32;
     let mut t = 0.0;
     while t <= dur + 1e-6 {
-        let grand = k % 3 == 0;
+        let grand = k.is_multiple_of(3);
         let xx = xt(t);
         ui.painter().vline(xx, y..=y + if grand { 7.0 } else { 4.0 }, Stroke::new(1.0, doux));
         if grand && xx < x1 - 30.0 {
@@ -328,12 +328,11 @@ impl App {
             self.px_vu = (self.px, Instant::now());
         }
         let calme = std::time::Duration::from_millis(150);
-        if let (Some(a), Some(b)) = (self.fond_cle, want) {
-            if (a.tab, a.img, a.sombre) == (b.tab, b.img, b.sombre) && self.px_vu.1.elapsed() < calme {
+        if let (Some(a), Some(b)) = (self.fond_cle, want)
+            && (a.tab, a.img, a.sombre) == (b.tab, b.img, b.sombre) && self.px_vu.1.elapsed() < calme {
                 ctx.request_repaint_after(calme);
                 return;
             }
-        }
         if let Some((k, rx, c)) = &self.fond_rx {
             if Some(*k) == want {
                 if let Ok(cal) = rx.try_recv() {
@@ -414,11 +413,10 @@ impl App {
                     }
                 }
                 Act::LoadSubs => {
-                    if let Some(p) = winx::open_dialog().into_iter().next() {
-                        if !self.attach_subs(&p) {
+                    if let Some(p) = winx::open_dialog().into_iter().next()
+                        && !self.attach_subs(&p) {
                             self.say(tr!("Ouvrez d'abord une vidéo"), true);
                         }
-                    }
                 }
                 Act::CopyPath => {
                     if let Some(t) = self.tabs.get(self.active) {
@@ -429,7 +427,7 @@ impl App {
                 Act::Explorer(p) => {
                     let _ = std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn();
                 }
-                Act::Install => self.install_update(),
+                Act::Install => self.install_update(ctx),
                 Act::Later => self.upd_hidden = true,
                 Act::Target(t) => self.target = Some(t),
                 Act::Extrait(e) => self.extrait = e,
@@ -467,13 +465,11 @@ impl App {
     }
 
     fn activate(&mut self, i: usize) {
-        if i != self.active {
-            if let Some(pl) = self.tabs.get_mut(self.active).and_then(|t| t.player()) {
-                if pl.has_video {
+        if i != self.active
+            && let Some(pl) = self.tabs.get_mut(self.active).and_then(|t| t.player())
+                && pl.has_video {
                     pl.pause();
                 }
-            }
-        }
         self.active = i.min(self.tabs.len().saturating_sub(1));
         self.target = None;
     }
@@ -529,6 +525,23 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
             return;
         }
+        // Installation en cours ou ratée : le bandeau du socle (avancement, erreur, réessayer, télécharger à la main)
+        if self.installation.etat() != socle::update::Etat::Repos {
+            let a = egui::Area::new(egui::Id::unique("maj-install")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 10.0)).show(ctx, |ui| {
+                ui.set_max_width((ec.width() - 40.0).clamp(320.0, 560.0));
+                socle::ui::maj::bandeau(ui, &p, &self.installation)
+            });
+            self.occl.push(a.response.rect);
+            if a.inner {
+                // la nouvelle version tourne : on enregistre et on quitte (l'aperçu en veille, ancienne version, quitte aussi)
+                if let Some(exe) = &self.exe {
+                    let _ = std::process::Command::new(exe).arg("--quitter-apercu").spawn();
+                }
+                self.want_exit = true;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            return;
+        }
         let Some(r) = self.update.clone() else { return };
         if self.upd_hidden {
             return;
@@ -537,8 +550,7 @@ impl App {
             Frame::new().fill(p.popup).stroke(Stroke::new(1.0, p.border)).corner_radius(cr(10.0)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!(socle::i18n::txt::MAJ_DISPO, v = format!("v{}", r.version))).color(p.text).strong());
-                    let lab = if self.upd_installing { tr!("Installation…") } else { tr!("Installer et relancer") };
-                    if ui.add_enabled(!self.upd_installing, egui::Button::new(RichText::new(lab).color(p.on_accent).strong()).fill(p.accent)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(tr!("Installer et relancer")).color(p.on_accent).strong()).fill(p.accent)).clicked() {
                         acts.push(Act::Install);
                     }
                     if icons::button(ui, Icon::Close, 26.0, icons::Look { fg: p.muted, bg: Color32::TRANSPARENT, hover: p.hover_bg, round: true }, tr!("Plus tard")).clicked() {
@@ -647,14 +659,16 @@ impl App {
         let la = La::new(ui.max_rect());
         self.icones_haut(ui, &la, inv, acts, false);
         let recents: Vec<PathBuf> = self.s.recents.iter().map(PathBuf::from).filter(|p| p.exists()).take(((la.ec.height() - 330.0 * la.sy) / 38.0).clamp(3.0, 10.0) as usize).collect();
-        texte(ui, pos2(la.x0, la.y(46.0)), Align2::LEFT_TOP, "Viewer", fb(13.0), p.muted);
+        let mut zone = texte(ui, pos2(la.x0, la.y(46.0)), Align2::LEFT_TOP, "Viewer", fb(13.0), p.muted);
         let titre = if recents.is_empty() { tr!("Ouvrir un fichier") } else { tr!("Récents") };
         let t = texte(ui, pos2(la.x0 - 3.0, la.y(62.0)), Align2::LEFT_TOP, titre, fd(66.0 * la.k), p.text);
+        zone = zone.union(t);
         let mut y = t.bottom() + 30.0 * la.sy;
         let w = la.x1 - la.x0;
         for (i, path) in recents.iter().enumerate() {
             let k = kind::of(path);
             let row = Rect::from_min_size(pos2(la.x0 - 10.0, y), vec2(w + 20.0, 34.0));
+            zone = zone.union(row);
             let r = ui.interact(row, egui::Id::unique(("recent", i)), Sense::click());
             if r.hovered() {
                 ui.painter().hline(la.x0..=la.x1, row.bottom() - 2.0, Stroke::new(1.0, p.accent));
@@ -675,13 +689,15 @@ impl App {
             y += 38.0;
         }
         if recents.is_empty() {
-            texte(ui, pos2(la.x0, y), Align2::LEFT_TOP, tr!("PDF · Word · images · MP3 · WAV · MP4 · texte et code"), f(15.0), p.muted);
+            zone = zone.union(texte(ui, pos2(la.x0, y), Align2::LEFT_TOP, tr!("PDF · Word · images · MP3 · WAV · MP4 · texte et code"), f(15.0), p.muted));
         }
+        self.verre(ui, zone, 14.0);
         let rb = Rect::from_min_size(pos2(la.x1 - 128.0, la.y(742.0) - 36.0), vec2(128.0, 36.0));
         if btn(ui, "accueil-ouvrir", rb, Genre::Principal, false, inv, tr!("Ouvrir"), Some(Icon::Open), tr!("Ouvrir… (Ctrl+O) · ou déposez un fichier"), &p).clicked() {
             acts.push(Act::OpenDialog);
         }
         let rd = Rect::from_min_size(pos2(rb.left() - 148.0, rb.top()), vec2(140.0, 36.0));
+        self.verre(ui, rb.union(rd), 4.0);
         if btn(ui, "accueil-dossier", rd, Genre::Secondaire, false, inv, tr!("Un dossier"), Some(Icon::Folder), tr!("Convertir tout un dossier (ou déposez-le ici)"), &p).clicked() {
             acts.push(Act::Dossier);
         }
@@ -717,6 +733,7 @@ impl App {
             zone = zone.union(r);
             bx -= 38.0;
         }
+        self.verre(ui, zone, 4.0);
         zone
     }
 
@@ -756,6 +773,7 @@ impl App {
             zone = zone.union(resp.rect);
             x = r.right() + 22.0;
         }
+        self.verre(ui, zone, 8.0);
         zone
     }
 
@@ -782,6 +800,7 @@ impl App {
             zone = zone.union(r);
             x = r.right() + 18.0;
         }
+        self.verre(ui, zone, 12.0);
         zone
     }
 
@@ -811,7 +830,7 @@ impl App {
             let size = self.taille(path);
             let sr = texte(ui, pos2(x1, cy), Align2::RIGHT_CENTER, &kind::human_size(size), mono(12.0), p.muted);
             let name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            let fg = if c { p.text } else if r.hovered() { p.text } else { p.text.gamma_multiply(0.82) };
+            let fg = if c || r.hovered() { p.text } else { p.text.gamma_multiply(0.82) };
             texte_max(ui, pos2(num.left() + 30.0, cy), Align2::LEFT_CENTER, &name, if c { fb(14.0) } else { f(14.0) }, fg, sr.left() - num.left() - 42.0);
             if r.clicked() && !c {
                 acts.push(Act::OpenPath(path.clone()));
@@ -819,14 +838,24 @@ impl App {
             zone = zone.union(row);
             y += pas;
         }
+        self.verre(ui, zone, 8.0);
         zone
+    }
+
+    /// Zone de verre sous un texte posé sur le fond : avec le fond « Windows » (net), le texte
+    /// reste lisible quelle que soit la partie du bureau qui passe dessous.
+    fn verre(&self, ui: &Ui, r: Rect, marge: f32) {
+        if r.is_positive() {
+            self.hab.marquer(ui.ctx(), r.expand(marge), 10.0);
+        }
     }
 
     /// Compteur d'affiche (grand nombre + petit total), en bas à gauche.
     fn compteur(&self, ui: &Ui, la: &La, bas: f32, grand: &str, taille: f32, petit: &str) -> Rect {
         let p = self.pal;
         let c = texte(ui, pos2(la.x0 - 4.0, bas), Align2::LEFT_BOTTOM, grand, fd(taille * la.k), p.text);
-        texte(ui, pos2(c.right() + 10.0, c.bottom() - taille * la.k * 0.21), Align2::LEFT_BOTTOM, petit, f(20.0 * la.k.max(0.8)), p.muted);
+        let r2 = texte(ui, pos2(c.right() + 10.0, c.bottom() - taille * la.k * 0.21), Align2::LEFT_BOTTOM, petit, f(20.0 * la.k.max(0.8)), p.muted);
+        self.verre(ui, c.union(r2), 10.0);
         c
     }
 
@@ -840,6 +869,7 @@ impl App {
         let fw = (ui.painter().layout_no_wrap(fmt.to_string(), f(14.0), p.text).size().x + 28.0).max(64.0);
         let rf = Rect::from_min_size(pos2(rx.left() - fw - 8.0, ym - 18.0), vec2(fw, 36.0));
         let fr = btn(ui, "format", rf, Genre::Secondaire, false, inv, fmt, None, fmt_info, &p);
+        self.verre(ui, rf.union(rx), 6.0);
         (fr, go, rf.union(rx))
     }
 
@@ -925,11 +955,10 @@ impl App {
         };
         let ext_s = ext.clone();
         let mut infos = vec![ext.to_uppercase()];
-        if let Some(pl) = self.tabs[self.active].player() {
-            if pl.duration > 0.0 {
+        if let Some(pl) = self.tabs[self.active].player()
+            && pl.duration > 0.0 {
                 infos.push(format!("{:.0} kb/s", size as f64 * 8.0 / pl.duration / 1000.0));
             }
-        }
         infos.push(kind::human_size(size));
         if chrome {
             self.entete(ui, la, &dossier, &titre, 66.0, la.x1 - la.x0 - liste_w - 60.0, &infos);
@@ -988,6 +1017,7 @@ impl App {
         regle(ui, x0, x1, yb + 14.0, dur, doux);
         let zone = Rect::from_min_max(pos2(x0 - 8.0, yh - 10.0), pos2(x1 + 8.0, yb + 4.0));
         glisser(ui, "onde", zone, x0, x1, pl, sel, (xi, xo), &[]);
+        self.hab.marquer(ui.ctx(), Rect::from_min_max(zone.min - vec2(4.0, 0.0), pos2(zone.max.x + 4.0, yb + 36.0)), 10.0);
 
         // bas : compteur, lecture, extrait
         if !chrome {
@@ -999,8 +1029,9 @@ impl App {
         let View::Media(m) = &mut t.view else { return };
         let Some(pl) = m.p.as_mut() else { return };
         let ym = cpt.center().y + 4.0;
-        let x = transport(ui, cpt.right() + 120.0 * la.k, ym, pl, &mut m.loop_sel, inv, &p, false, acts);
-        let _ = x;
+        let x0t = cpt.right() + 120.0 * la.k;
+        let x = transport(ui, x0t, ym, pl, &mut m.loop_sel, inv, &p, false, acts);
+        self.hab.marquer(ui.ctx(), Rect::from_min_max(pos2(x0t - 22.0, ym - 30.0), pos2(x.max(x0t) + 18.0, ym + 30.0)), 10.0);
         let (lab, info) = choix.iter().find(|c| c.0 == extrait).or(choix.first()).map(|c| (c.1.clone(), c.2.clone())).unwrap_or_default();
         let (fr, go, _) = self.format_et_action(ui, la.x1, ym, inv, &lab, &tr!("Format de l'extrait : {f}", f = info), tr!("Extraire"), Icon::Scissors, tr!("Enregistrer l'extrait à côté (sans écraser)"), 116.0);
         menu_extrait(&fr, &choix, extrait, acts);
@@ -1608,11 +1639,10 @@ pub(super) fn glisser(ui: &Ui, id: &str, zone: Rect, x0: f32, x1: f32, pl: &mut 
         }
     }
     // plage = fichier entier : pas de coupe
-    if let (Some(a), Some(b)) = *sel {
-        if a <= 0.01 && b >= dur - 0.01 {
+    if let (Some(a), Some(b)) = *sel
+        && a <= 0.01 && b >= dur - 0.01 {
             *sel = (None, None);
         }
-    }
     if let Some(h) = resp.hover_pos() {
         if pres(h.x, crochets.0) || pres(h.x, crochets.1) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -1763,8 +1793,8 @@ pub(super) fn video_dans(ui: &mut Ui, area: Rect, m: &mut MedV, p: &Palette, bas
         texte(ui, area.center(), Align2::CENTER_CENTER, tr!("Chargement…"), f(16.0), p.text);
     }
     m.sub_rect = None;
-    if let (true, Some((_, cues))) = (m.subs_on, &m.subs) {
-        if let Some(txt) = crate::subs::at(cues, pl.time() - m.sub_offset) {
+    if let (true, Some((_, cues))) = (m.subs_on, &m.subs)
+        && let Some(txt) = crate::subs::at(cues, pl.time() - m.sub_offset) {
             let vr = m.vrect.unwrap_or(area);
             let size = (vr.height() * 0.05).clamp(15.0, 42.0);
             let mut job = LayoutJob::simple(txt.to_string(), fb(size), Color32::WHITE, vr.width() * 0.8);
@@ -1777,7 +1807,6 @@ pub(super) fn video_dans(ui: &mut Ui, area: Rect, m: &mut MedV, p: &Palette, bas
             ui.painter().galley(pos2(bx.center().x, bx.top() + 7.0), g, Color32::WHITE);
             m.sub_rect = Some(bx);
         }
-    }
     let r = ui.interact(m.vrect.unwrap_or(area), egui::Id::unique("video_area"), Sense::click());
     if r.double_clicked() {
         ui.ctx().input_mut(|i| i.events.push(egui::Event::Key { key: Key::F11, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }));
@@ -1906,8 +1935,8 @@ fn rognage(ui: &Ui, painter: &egui::Painter, resp: &Response, img_rect: Rect, sc
         };
         ui.data_mut(|d| d.insert_temp(id, (mode, to_img(q), r)));
     }
-    if resp.dragged() {
-        if let (Some((mode, q0, r0)), Some(q)) = (ui.data(|d| d.get_temp::<(u8, Pos2, Rect)>(id)), resp.interact_pointer_pos()) {
+    if resp.dragged()
+        && let (Some((mode, q0, r0)), Some(q)) = (ui.data(|d| d.get_temp::<(u8, Pos2, Rect)>(id)), resp.interact_pointer_pos()) {
             let q = to_img(q);
             let contraint = |fixe: Pos2, mobile: Pos2| -> Pos2 {
                 let Some(r) = ratio else { return mobile };
@@ -1936,7 +1965,6 @@ fn rognage(ui: &Ui, painter: &egui::Painter, resp: &Response, img_rect: Rect, sc
                 v.crop_rect = Some((a, b));
             }
         }
-    }
     let Some((a, b)) = v.crop_rect else { return };
     let r = Rect::from_two_pos(to_scr(a), to_scr(b));
     let nuit = Color32::from_black_alpha(150);
@@ -2045,12 +2073,11 @@ pub(super) fn pdf_find(ui: &mut Ui, r: Rect, v: &mut PdfV, p: &Palette, hist: &m
 /// Pages du PDF en continu dans `area` (zoom : Ctrl + molette, + / −). `pleine` : la page
 /// remplit la hauteur (A), sinon la largeur (B).
 pub(super) fn pdf_pages(ui: &mut Ui, area: Rect, v: &mut PdfV, p: &Palette, pleine: bool) {
-    if let Some(e) = &v.err {
-        if v.pages == 0 {
+    if let Some(e) = &v.err
+        && v.pages == 0 {
             texte(ui, area.center(), Align2::CENTER_CENTER, e, f(15.0), p.del);
             return;
         }
-    }
     if v.pages == 0 {
         texte(ui, area.center(), Align2::CENTER_CENTER, tr!("Ouverture du PDF…"), f(15.0), p.muted);
         return;
@@ -2251,8 +2278,8 @@ fn subs_find_bar(ctx: &egui::Context, m: &mut MedV, p: &Palette, hist: &mut socl
             });
         });
     });
-    if go != 0 {
-        if let Some(pl) = m.p.as_mut() {
+    if go != 0
+        && let Some(pl) = m.p.as_mut() {
             let now = pl.time() - m.sub_offset;
             let hits = &m.sfind_hits;
             let to = if go > 0 { hits.iter().find(|&&t| t > now + 0.3).or(hits.first()) } else { hits.iter().rev().find(|&&t| t < now - 0.8).or(hits.last()) };
@@ -2260,7 +2287,6 @@ fn subs_find_bar(ctx: &egui::Context, m: &mut MedV, p: &Palette, hist: &mut socl
                 pl.seek((t + m.sub_offset - 0.2).max(0.0));
             }
         }
-    }
     if close {
         m.sfind_open = false;
     }

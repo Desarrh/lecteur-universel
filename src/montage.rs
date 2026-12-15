@@ -87,7 +87,7 @@ pub unsafe fn sample_to_rgba(s: &IMFSample, fw: u32, fh: u32) -> Result<image::R
             for y in 0..fh as usize {
                 let row = std::slice::from_raw_parts(p0.offset(y as isize * pitch as isize), row_len);
                 let out = &mut img.as_mut()[y * row_len..(y + 1) * row_len];
-                for (d, px) in out.chunks_exact_mut(4).zip(row.chunks_exact(4)) {
+                for (d, px) in out.as_chunks_mut::<4>().0.iter_mut().zip(row.chunks_exact(4)) {
                     d.copy_from_slice(&[px[2], px[1], px[0], 255]);
                 }
             }

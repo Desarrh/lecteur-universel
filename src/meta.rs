@@ -173,8 +173,8 @@ fn exif_into(tiff: &[u8], f: &mut Found) {
             f.add("commentaire");
         }
     }
-    if let Some((gps, _)) = find(&ifd0, 0x8825).and_then(|e| t.u32(e.at)).and_then(|o| t.ifd(o as usize)) {
-        if !gps.is_empty() {
+    if let Some((gps, _)) = find(&ifd0, 0x8825).and_then(|e| t.u32(e.at)).and_then(|o| t.ifd(o as usize))
+        && !gps.is_empty() {
             let coord = |r: u16, v: u16| -> Option<String> {
                 let reference = t.text(find(&gps, r)?)?;
                 let x = t.rationals(find(&gps, v)?, 3)?;
@@ -185,7 +185,6 @@ fn exif_into(tiff: &[u8], f: &mut Found) {
                 _ => "position".into(),
             });
         }
-    }
 }
 
 /// EXIF minimal ne contenant que l'orientation (TIFF big-endian, 26 octets).
@@ -540,12 +539,11 @@ pub fn clean_file(path: &Path, replace: bool, sauvegarde: &dyn Fn(&Path) -> Resu
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
-    if replace {
-        if let Err(e) = sauvegarde(path) {
+    if replace
+        && let Err(e) = sauvegarde(path) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e);
         }
-    }
     if let Err(e) = std::fs::rename(&tmp, &target) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.to_string());
@@ -568,7 +566,7 @@ mod tests {
         let base = 8 + ifd0_len;
         let (make, model, soft, date) = (ascii("Canon"), ascii("EOS TEST"), ascii("Logiciel secret"), ascii("2024:05:01 12:30:00"));
         let mut entries: Vec<(u16, u16, u32, u32)> = Vec::new();
-        let mut put = |data: &mut Vec<u8>, d: &[u8]| -> u32 {
+        let put = |data: &mut Vec<u8>, d: &[u8]| -> u32 {
             let off = (base + data.len()) as u32;
             data.extend_from_slice(d);
             off
@@ -643,7 +641,7 @@ mod tests {
         let mut base = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut base, 85).encode_image(&image_test()).unwrap();
         assert_eq!(&base[..2], &[0xFF, 0xD8]);
-        let mut seg = |m: u8, d: &[u8]| -> Vec<u8> { [&[0xFF, m][..], &((d.len() + 2) as u16).to_be_bytes(), d].concat() };
+        let seg = |m: u8, d: &[u8]| -> Vec<u8> { [&[0xFF, m][..], &((d.len() + 2) as u16).to_be_bytes(), d].concat() };
         let exif = seg(0xE1, &[b"Exif\0\0".as_slice(), &exif_complet(o)].concat());
         let xmp = seg(0xE1, &[XMP_HDR, b"<x:xmpmeta>auteur</x:xmpmeta>"].concat());
         let com = seg(0xFE, b"commentaire prive");

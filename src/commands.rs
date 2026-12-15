@@ -137,14 +137,13 @@ impl App {
             "cut_exact" => self.cut_media(true),
             "mom_export" => self.export_moment(),
             "sfind" => {
-                if let Some(View::Media(m)) = self.tabs.get_mut(self.active).map(|t| &mut t.view) {
-                    if m.subs.is_some() {
+                if let Some(View::Media(m)) = self.tabs.get_mut(self.active).map(|t| &mut t.view)
+                    && m.subs.is_some() {
                         m.sfind_open = true;
                         m.sfind_focus = true;
                         m.sac.reset();
                         return;
                     }
-                }
                 self.toasts.error(tr!("Pas de sous-titres : glissez un fichier .srt ou .vtt sur la vidéo pour y chercher une phrase."));
             }
             _ => {
@@ -213,12 +212,11 @@ impl App {
         }
         let cmds = self.commands();
         let p = self.pal;
-        if self.palette.is_open() {
-            if let Some(id) = self.palette.show(ctx, &p, &cmds) {
+        if self.palette.is_open()
+            && let Some(id) = self.palette.show(ctx, &p, &cmds) {
                 self.run_command(ctx, &id);
                 self.s.palette_recent = self.palette.recent.clone();
             }
-        }
         if self.help_open {
             socle::ui::help_window(ctx, &p, &mut self.help_open, &cmds);
         }

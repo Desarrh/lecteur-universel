@@ -21,12 +21,12 @@ pub fn copy_image(rgba: &[u8], w: u32, h: u32) -> bool {
         buf[8..12].copy_from_slice(&(h as i32).to_le_bytes()); // positif = de bas en haut
         buf[12..14].copy_from_slice(&1u16.to_le_bytes());
         buf[14..16].copy_from_slice(&32u16.to_le_bytes());
-        buf[20..24].copy_from_slice(&((w * h * 4) as u32).to_le_bytes());
+        buf[20..24].copy_from_slice(&(w * h * 4).to_le_bytes());
         let row = (w * 4) as usize;
         for y in 0..h as usize {
             let src = &rgba[(h as usize - 1 - y) * row..(h as usize - y) * row];
             let dst = &mut buf[header + y * row..header + (y + 1) * row];
-            for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.chunks_exact(4)) {
                 d[0] = s[2];
                 d[1] = s[1];
                 d[2] = s[0];

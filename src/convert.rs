@@ -359,7 +359,7 @@ pub fn write_gif(p: &Path, frames: Vec<image::RgbaImage>, fps: f64, progress: &d
     for (i, fr) in frames.into_iter().enumerate() {
         let mut px = fr.clone().into_raw();
         if let Some(pv) = &prev {
-            for (d, s) in px.chunks_exact_mut(4).zip(pv.as_raw().chunks_exact(4)) {
+            for (d, s) in px.as_chunks_mut::<4>().0.iter_mut().zip(pv.as_raw().chunks_exact(4)) {
                 let diff = (d[0] as i32 - s[0] as i32).abs() + (d[1] as i32 - s[1] as i32).abs() + (d[2] as i32 - s[2] as i32).abs();
                 if diff < 18 {
                     d[3] = 0;
@@ -373,7 +373,7 @@ pub fn write_gif(p: &Path, frames: Vec<image::RgbaImage>, fps: f64, progress: &d
         // L'image « vue » = la précédente + les pixels changés.
         prev = Some(match prev {
             Some(mut pv) => {
-                for (d, s) in pv.as_mut().chunks_exact_mut(4).zip(fr.as_raw().chunks_exact(4)) {
+                for (d, s) in pv.as_mut().as_chunks_mut::<4>().0.iter_mut().zip(fr.as_raw().chunks_exact(4)) {
                     let diff = (d[0] as i32 - s[0] as i32).abs() + (d[1] as i32 - s[1] as i32).abs() + (d[2] as i32 - s[2] as i32).abs();
                     if diff >= 18 {
                         d.copy_from_slice(s);

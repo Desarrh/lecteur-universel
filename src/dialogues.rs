@@ -75,6 +75,14 @@ impl App {
             return;
         }
         self.modale_test = true;
+        // bandeau d'installation du socle (captures) : maj-cours, maj-echec
+        if m.starts_with("maj-") {
+            use socle::update::{Erreur, Etape, Etat};
+            let r = crate::update::Release { version: "9.9.9".into(), tag: "v9.9.9".into(), url: String::new(), page: "https://github.com/Desarrh/viewer/releases".into(), notes: String::new(), sha256: String::new() };
+            let etat = if m == "maj-cours" { Etat::EnCours { etape: Etape::Telechargement, part: 0.4 } } else { Etat::Echec(Erreur::Connexion) };
+            self.installation.montrer(&crate::update::updater(), &r, etat);
+            return;
+        }
         if m.starts_with("infos") {
             self.ouvrir_infos();
             if m == "infos-lance" {
@@ -82,13 +90,12 @@ impl App {
             }
         } else if let Some(r) = m.strip_prefix("dossier-lance:").or_else(|| m.strip_prefix("dossier:")) {
             self.ouvrir_lot(PathBuf::from(r));
-            if m.starts_with("dossier-lance:") {
-                if let Some(d) = self.lot.as_mut() {
+            if m.starts_with("dossier-lance:")
+                && let Some(d) = self.lot.as_mut() {
                     d.recursif = true;
                     d.relister();
                     self.lancer_lot();
                 }
-            }
         }
     }
 
@@ -181,11 +188,10 @@ impl App {
                             };
                         }
                         ui.add_space(6.0);
-                        if let Some(o) = &explorer {
-                            if ui.button(tr!("Afficher dans l'Explorateur")).clicked() {
+                        if let Some(o) = &explorer
+                            && ui.button(tr!("Afficher dans l'Explorateur")).clicked() {
                                 let _ = std::process::Command::new("explorer").arg(format!("/select,{}", o.display())).spawn();
                             }
-                        }
                     }
                 }
                 if ui.button(if d.resultats.is_some() { tr!("Fermer") } else { tr!("Abandonner") }).clicked() {
@@ -201,15 +207,14 @@ impl App {
         }
         // ---- Convertir un dossier
         if let Some(mut d) = self.lot.take() {
-            if let Some(av) = &d.run {
-                if d.bilan.is_none() {
+            if let Some(av) = &d.run
+                && d.bilan.is_none() {
                     if let Some(b) = av.bilan.lock().ok().and_then(|mut g| g.take()) {
                         d.bilan = Some(b);
                     } else {
                         ctx.request_repaint_after(std::time::Duration::from_millis(120));
                     }
                 }
-            }
             let (mut lancer, mut fermer, mut relister) = (false, false, false);
             let m = socle::ui::modal(ctx, "lot", &p, 600.0, 70.0, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;

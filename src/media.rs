@@ -304,11 +304,10 @@ impl Player {
     }
 
     fn ensure_bmp(&mut self, w: u32, h: u32) -> Option<IWICBitmap> {
-        if let Some((b, bw, bh)) = &self.bmp {
-            if *bw == w && *bh == h {
+        if let Some((b, bw, bh)) = &self.bmp
+            && *bw == w && *bh == h {
                 return Some(b.clone());
             }
-        }
         let wic = self.wic.as_ref()?;
         let b = unsafe { wic.CreateBitmap(w, h, &GUID_WICPixelFormat32bppBGRA, WICBitmapCacheOnLoad).ok()? };
         self.bmp = Some((b.clone(), w, h));
@@ -382,7 +381,7 @@ impl Player {
             let mut out = Vec::with_capacity((w * h) as usize);
             for y in 0..h as usize {
                 let row = &data[y * stride..y * stride + w as usize * 4];
-                out.extend(row.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], 0])));
+                out.extend(row.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes([p[0], p[1], p[2], 0])));
             }
             Some((w, h, out))
         }
@@ -459,7 +458,7 @@ unsafe fn bmp_to_image(bmp: &IWICBitmap, w: u32, h: u32) -> Option<egui::ColorIm
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h as usize {
             let row = &data[y * stride..y * stride + w as usize * 4];
-            for px in row.chunks_exact(4) {
+            for px in row.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
             }
         }
@@ -683,12 +682,11 @@ pub fn write_mp3_stream(path: &str, range: Option<(f64, f64)>, out: &str, kbps: 
         // coupe précise au début et à la fin de la plage
         let skip = if ts < t0 { (((t0 - ts) * rate as f64) as usize).min(frames) } else { 0 };
         let keep = if end_ts > t1 { (((t1 - ts) * rate as f64) as usize).min(frames) } else { frames };
-        if keep > skip {
-            if let Err(e) = mp3_chunk(&w, idx, &sl[skip * ch..keep * ch], ch, rate, &mut t) {
+        if keep > skip
+            && let Err(e) = mp3_chunk(&w, idx, &sl[skip * ch..keep * ch], ch, rate, &mut t) {
                 err = Some(e);
                 return false;
             }
-        }
         if dur > 0.0 {
             progress(((ts - t0.min(ts)) / (dur.min(t1) - t0).max(0.001)) as f32);
         }
@@ -867,7 +865,7 @@ pub fn video_frames(path: &str, t0: f64, t1: f64, fps: f64, width: u32, progress
                 b2.Lock2D(&mut p0, &mut pitch)?;
                 for y in 0..fh as isize {
                     let row = std::slice::from_raw_parts(p0.offset(y * pitch as isize), fw as usize * 4);
-                    for (x, px) in row.chunks_exact(4).enumerate() {
+                    for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
                         img.put_pixel(x as u32, y as u32, image::Rgba([px[2], px[1], px[0], 255]));
                     }
                 }
@@ -880,7 +878,7 @@ pub fn video_frames(path: &str, t0: f64, t1: f64, fps: f64, width: u32, progress
                 let stride = pas_type.unwrap_or(fw as usize * 4);
                 for y in 0..fh as usize {
                     let Some(row) = data.get(y * stride..y * stride + fw as usize * 4) else { break };
-                    for (x, px) in row.chunks_exact(4).enumerate() {
+                    for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
                         img.put_pixel(x as u32, y as u32, image::Rgba([px[2], px[1], px[0], 255]));
                     }
                 }

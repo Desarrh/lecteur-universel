@@ -213,7 +213,7 @@ fn implicit_para(it: &mut It, v: &mut Vec<Block>) {
 
 fn text_until_end(it: &mut It) -> String {
     let mut s = String::new();
-    while let Some(ev) = it.next() {
+    for ev in it.by_ref() {
         match ev {
             Event::Text(t) | Event::Html(t) => s.push_str(&t),
             Event::End(_) => break,
@@ -539,7 +539,7 @@ fn block(ui: &mut Ui, b: &Block, cx: &mut Ctx, depth: usize) {
                         (Some(true), _) => RichText::new("☑").size(15.0).color(cx.p.accent),
                         (Some(false), _) => RichText::new("☐").size(15.0).color(cx.p.muted),
                         (None, Some(s)) => RichText::new(format!("{}.", s + n as u64)).size(15.0).color(cx.ink),
-                        (None, None) => RichText::new(if depth % 2 == 0 { "•" } else { "◦" }).size(15.0).color(cx.ink),
+                        (None, None) => RichText::new(if depth.is_multiple_of(2) { "•" } else { "◦" }).size(15.0).color(cx.ink),
                     };
                     ui.add_space(4.0 + depth.min(3) as f32 * 2.0);
                     ui.label(mark);

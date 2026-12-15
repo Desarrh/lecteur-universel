@@ -29,12 +29,11 @@ pub fn open_dialog() -> Vec<PathBuf> {
         if let Ok(items) = d.GetResults() {
             let n = items.GetCount().unwrap_or(0);
             for i in 0..n {
-                if let Ok(it) = items.GetItemAt(i) {
-                    if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
+                if let Ok(it) = items.GetItemAt(i)
+                    && let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
                         out.push(PathBuf::from(p.to_string().unwrap_or_default()));
                         CoTaskMemFree(Some(p.0 as _));
                     }
-                }
             }
         }
     }
