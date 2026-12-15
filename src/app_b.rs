@@ -159,7 +159,8 @@ impl App {
     /// Couleurs de B : l'accent ambre de A passe au rouge (si l'utilisateur garde cet accent).
     pub(super) fn pal_b(&self) -> Palette {
         let mut p = self.pal;
-        if self.hab.apparence.accent == socle::theme::ModeAccent::Perso(ACCENT_A) {
+        // l'ambre devient rouge en mode B seulement tant que l'accent est celui de Viewer : jamais sur un thème reçu
+        if self.hab.apparence.aspect.is_none() && self.hab.apparence.accent == socle::theme::ModeAccent::Perso(ACCENT_A) {
             use socle::theme::couleur::{accent_lisible, contraste};
             let a = accent_lisible(theme::hex(ACCENT_B), self.hab.palette_base().surface);
             p.accent = a;

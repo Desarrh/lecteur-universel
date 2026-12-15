@@ -535,7 +535,8 @@ impl App {
                 hab.set_dossier_cache("ViewerTest");
             }
             let tmp = std::env::temp_dir().join("ViewerTest");
-            hab.set_dossier_socle(tmp.join("Socle"));
+            // LECTEUR_SOCLE : dossier d'essai pour les thèmes partagés (copie, jamais le vrai)
+            hab.set_dossier_socle(std::env::var_os("LECTEUR_SOCLE").map(PathBuf::from).unwrap_or_else(|| tmp.join("Socle")));
             hab.set_fichier_centre(tmp.join("niveau-ecran.txt"));
         }
         let pal = *hab.palette();
@@ -722,6 +723,15 @@ impl App {
 
     /// État de l'onglet actif (mode test) : type + détails, ou ERREUR.
     pub fn status_line(&self) -> String {
+        let s = self.status_tab();
+        if std::env::var_os("LECTEUR_SOCLE").is_some() {
+            let a = self.hab.palette().accent;
+            return format!("{s} | accent={:02X}{:02X}{:02X} arrondi={} fond={:?} aspect_recu={}", a.r(), a.g(), a.b(), self.hab.arrondi(), self.hab.fond_affiche().source, self.hab.apparence.aspect.is_some());
+        }
+        s
+    }
+
+    fn status_tab(&self) -> String {
         let Some(t) = self.tabs.get(self.active) else { return "accueil".into() };
         let d = match &t.view {
             View::Error(e) => return format!("ERREUR {e}"),
