@@ -140,7 +140,11 @@ impl Settings {
     /// Réglages de l'utilisateur ; en mode discret (tests), ceux par défaut : une capture ne
     /// montre jamais ses fichiers récents.
     pub fn load() -> Settings {
-        if crate::discret() { Settings::default() } else { socle::settings::load(crate::app_name()) }
+        // LECTEUR_REGLAGES=<fichier> (essais) : réglages d'un fichier de test, jamais les vrais
+        if crate::discret() {
+            return std::env::var_os("LECTEUR_REGLAGES").and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        }
+        socle::settings::load(crate::app_name())
     }
     pub fn save(&self) {
         if !crate::discret() {
@@ -618,6 +622,14 @@ impl App {
     /// Réglages de test (captures automatiques) : LECTEUR_DARK=0|1, LECTEUR_TABLE (mode B),
     /// LECTEUR_SCENE=crop|reglages|palette.
     pub fn test_env(&mut self, ctx: &egui::Context) {
+        // LECTEUR_IMPORT=<thème.json> : importe un thème comme le bouton des réglages ; le message
+        // est écrit dans <LECTEUR_SHOT>.import.txt
+        if let Some(f) = std::env::var_os("LECTEUR_IMPORT") {
+            let r = self.hab.importer_theme(ctx, Path::new(&f));
+            if let Some(s) = std::env::var_os("LECTEUR_SHOT") {
+                let _ = std::fs::write(format!("{}.import.txt", s.to_string_lossy()), format!("{r:?}"));
+            }
+        }
         if let Ok(d) = std::env::var("LECTEUR_DARK") {
             self.hab.set_mode_theme(ctx, if d == "1" { socle::theme::ModeTheme::Sombre } else { socle::theme::ModeTheme::Clair });
             let _ = self.hab.modifie();
@@ -1131,6 +1143,14 @@ impl App {
     /// Attend la fin d'une écriture en cours (avant l'enregistrement final à la fermeture).
     pub fn settings_flush(&mut self) {
         let _ = self.saver.flush(crate::app_name(), &self.s);
+    }
+
+    /// Essais : écrit les réglages dans LECTEUR_REGLAGES (jamais les vrais) avant de quitter.
+    pub fn save_test(&self) {
+        if let Some(f) = std::env::var_os("LECTEUR_REGLAGES").filter(|_| crate::discret())
+            && let Ok(t) = serde_json::to_string_pretty(&self.s) {
+                let _ = std::fs::write(f, t);
+            }
     }
 
     pub fn save_state(&mut self) -> Settings {

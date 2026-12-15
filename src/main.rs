@@ -284,6 +284,7 @@ impl Runner {
                     && let Some((cw, ch, px)) = app.parent_hwnd.and_then(socle::testmode::capture) {
                         let _ = image::save_buffer(format!("{shot}.pw.png"), &px, cw, ch, image::ColorType::Rgba8);
                     }
+                app.save_test();
                 let _ = std::fs::write(format!("{shot}.txt"), app.status_line());
                 std::process::exit(0);
             }
@@ -864,6 +865,9 @@ pub fn fond_de_test(a: &mut socle::theme::Apparence) {
             f.source = Source::Dossier { chemin: PathBuf::from(&d), minutes: 10 };
         }
         return;
+    }
+    if std::env::var_os("LECTEUR_REGLAGES").is_some() {
+        return; // réglages d'essai : les fonds sont ceux du fichier
     }
     let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     let defaut = |v: &str| windir.join(r"Web\Wallpaper").join(v);
